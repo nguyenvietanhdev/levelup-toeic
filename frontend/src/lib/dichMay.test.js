@@ -6,12 +6,14 @@
  * câu cảnh báo NẰM TRONG bản dịch, không được hiện nó như một bản dịch.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+const http = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock('@api/http.js', () => ({ Http: http }));
 import { dichMay, googleDangNghi, _datLaiDichMay, NGHI_GOOGLE_MS } from './dichMay.js';
 
 const googleOk = (ban, nguon = 'en') => ({ ok: true, status: 200, json: async () => [[[ban, 'x']], null, nguon] });
 const myMemory = (ban, extra = {}) => ({ ok: true, status: 200, json: async () => ({ responseStatus: 200, quotaFinished: false, responseData: { translatedText: ban, detectedLanguage: 'en' }, ...extra }) });
 
-beforeEach(() => { _datLaiDichMay(); vi.useFakeTimers({ toFake: ['Date'] }); });
+beforeEach(() => { _datLaiDichMay(); vi.useFakeTimers({ toFake: ['Date'] }); http.post.mockReset().mockRejectedValue(new Error('chưa đăng nhập')); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('dịch máy', () => {
@@ -74,3 +76,28 @@ describe('dịch máy', () => {
         expect((await dichMay('ổn mà')).translated).toBe('It\'s "fine"');
     });
 });
+
+describe('đường cuối qua server (/api/dich-may)', () => {
+    const chan = () => vi.fn(async (url) => (String(url).includes('googleapis')
+        ? Promise.reject(new Error('x'))
+        : myMemory('MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY', { responseStatus: 429 })));
+
+    test('Google chặn + MyMemory hết hạn mức → dịch qua server (dòng lời tiếng Trung phồn thể)', async () => {
+        global.fetch = chan();
+        http.post.mockResolvedValue({ success: true, data: { success: true, data: { translated: 'em yêu ai', sourceLang: 'zh-TW', nguon: 'google-server' } } });
+        const r = await dichMay('你愛著誰', { tl: 'vi' });
+        expect(r).toMatchObject({ translated: 'em yêu ai', nguon: 'google-server' });
+        expect(http.post).toHaveBeenCalledWith('/dich-may', { q: '你愛著誰', sl: 'auto', tl: 'vi' });
+    });
+
+    test('MyMemory hết hạn mức thì bỏ qua MyMemory ở các lần sau, đi thẳng tới server', async () => {
+        global.fetch = chan();
+        http.post.mockResolvedValue({ success: true, data: { success: true, data: { translated: 'một' } } });
+        await dichMay('一');
+        const lanDau = global.fetch.mock.calls.length;
+        await dichMay('二');
+        expect(global.fetch.mock.calls.length).toBe(lanDau); // không gọi lại Google (đang nghỉ) lẫn MyMemory
+        expect(http.post).toHaveBeenCalledTimes(2);
+    });
+});
+

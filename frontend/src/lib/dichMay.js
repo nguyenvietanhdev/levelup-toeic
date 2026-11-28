@@ -18,8 +18,11 @@ const TOI_DA_KY_TU = 500;
 export const NGHI_GOOGLE_MS = 10 * 60 * 1000;
 
 let googleNghiDen = 0;
-/** Cho test: quên trạng thái Google bị chặn. */
-export function _datLaiDichMay() { googleNghiDen = 0; }
+/** MyMemory hết hạn mức miễn phí trong ngày (theo IP): bỏ qua một giờ rồi thử lại. */
+export const NGHI_MYMEMORY_MS = 60 * 60 * 1000;
+let myMemoryNghiDen = 0;
+/** Cho test: quên trạng thái Google / MyMemory bị chặn. */
+export function _datLaiDichMay() { googleNghiDen = 0; myMemoryNghiDen = 0; }
 
 function henGio(ms) {
     const ctrl = new AbortController();
@@ -60,9 +63,12 @@ export async function goiMyMemory(q, { sl = 'auto', tl = 'vi', timeout = 8000 } 
             return { translated: q, sourceLang: tl, cungNgonNgu: true };
         }
         const ban = goThucThe(j?.responseData?.translatedText).trim();
-        if (Number(j?.responseStatus) !== 200 || j?.quotaFinished || !ban || /^MYMEMORY WARNING/i.test(ban)) {
-            throw new Error('MyMemory không dịch được');
+        if (j?.quotaFinished || /^MYMEMORY WARNING/i.test(ban)) {
+            // Hết hạn mức của IP này trong ngày: gọi lại chỉ phí thời gian người dùng.
+            myMemoryNghiDen = Date.now() + NGHI_MYMEMORY_MS;
+            throw new Error('MyMemory hết hạn mức');
         }
+        if (Number(j?.responseStatus) !== 200 || !ban) throw new Error('MyMemory không dịch được');
         return { translated: ban, sourceLang: j?.responseData?.detectedLanguage || (sl === 'auto' ? '' : sl) };
     } finally {
         hg.xong();
@@ -73,8 +79,22 @@ export async function goiMyMemory(q, { sl = 'auto', tl = 'vi', timeout = 8000 } 
 export const googleDangNghi = (now = Date.now()) => now < googleNghiDen;
 
 /**
- * Dịch: Google → MyMemory. Trả `{ translated, sourceLang, nguon, google? }`; `google` là JSON thô
- * của Google (khi dịch được bằng Google) để nơi cần phiên âm/từ điển đọc thêm.
+ * Đường cuối: dịch qua server (/api/dich-may — Google gọi từ IP server, rồi AI cho câu ngắn). Cần
+ * đăng nhập; chưa đăng nhập thì server từ chối và lỗi được ném ra như trước.
+ */
+async function quaServer(q, sl, tl) {
+    const { Http } = await import('@api/http.js');
+    const res = await Http.post('/dich-may', { q, sl, tl });
+    const d = res?.data?.data ?? res?.data;
+    if (res?.success === false || res?.data?.success === false || !d?.translated) {
+        throw new Error(res?.data?.message || res?.error || 'Không dịch được');
+    }
+    return { translated: d.translated, sourceLang: d.sourceLang || sl, nguon: d.nguon || 'server' };
+}
+
+/**
+ * Dịch: Google → MyMemory → server. Trả `{ translated, sourceLang, nguon, google? }`; `google` là
+ * JSON thô của Google (khi dịch được bằng Google) để nơi cần phiên âm/từ điển đọc thêm.
  */
 export async function dichMay(text, { sl = 'auto', tl = 'vi', dt = ['t'], timeout } = {}) {
     const q = String(text || '').trim();
@@ -88,6 +108,11 @@ export async function dichMay(text, { sl = 'auto', tl = 'vi', dt = ['t'], timeou
             googleNghiDen = Date.now() + NGHI_GOOGLE_MS;
         }
     }
-    const m = await goiMyMemory(q, { sl, tl, timeout });
-    return { ...m, nguon: 'mymemory' };
+    if (Date.now() >= myMemoryNghiDen) {
+        try {
+            const m = await goiMyMemory(q, { sl, tl, timeout });
+            return { ...m, nguon: 'mymemory' };
+        } catch { /* hết hạn mức / lỗi mạng: sang server */ }
+    }
+    return quaServer(q, sl, tl);
 }
