@@ -191,6 +191,9 @@ async function dich(thuMuc) {
                 t.vn = c.vn;
                 if (!t.type && c.type) t.type = c.type;
                 if (lang === 'ko' && !t.phonetic && c.phonetic) t.phonetic = c.phonetic;
+                // Ghi chú của danh sách gốc (gốc Hán, cụm đi kèm) chỉ để dịch đúng từ đồng âm; để lại thì
+                // app hiện nó dưới nhãn "Từ đồng nghĩa" — sai nghĩa.
+                if (lang === 'ko') t.synonyms = '';
             }
             fs.writeFileSync(p, JSON.stringify(ds, null, 1));
             const con = ds.filter((t) => !t.vn).length;
