@@ -6,6 +6,8 @@ import { TopicSelector } from '@components/vocab/topic/topicSelector.js';
 import { VocabularyAPI } from '@api/vocabulary.js';
 import { FavoritesAPI } from '@api/favorites.js';
 import BangPhanTich from './BangPhanTich.jsx';
+import { PhanTichAPI } from '@api/phanTichCau.js';
+import { layNgonNgu } from '@lib/ngonNgu.js';
 
 function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => (
@@ -20,6 +22,9 @@ export default function SearchResults() {
     const [favorites, setFavorites] = useState(new Set());
     // Câu đang mở bảng "Phân tích ngữ pháp kèm nghĩa" (null = đóng).
     const [phanTich, setPhanTich] = useState(null);
+    // Các câu đã phân tích gần đây (theo tài khoản) — hiện khi bấm vào ô tìm kiếm mà chưa gõ gì.
+    const [lichSu, setLichSu] = useState([]);
+    const [xemLichSu, setXemLichSu] = useState(false);
     const ref = useRef(null);
 
     useEffect(() => {
@@ -29,7 +34,8 @@ export default function SearchResults() {
         const handleInput = Utils.debounce(async (e) => {
             const q = e.target.value.trim();
             setQuery(q);
-            if (!q) { setVisible(false); setResults([]); return; }
+            if (!q) { setVisible(false); setResults([]); moLichSu(); return; }
+            setXemLichSu(false);
             // Hiện NGAY: dòng "Phân tích ngữ pháp kèm nghĩa" luôn có, không chờ kết quả từ vựng.
             setVisible(true);
 
@@ -37,14 +43,49 @@ export default function SearchResults() {
             setResults(res?.success ? (res.data || []) : []);
         }, 300);
 
+        // Bấm vào ô khi chưa gõ gì: hiện các câu đã phân tích gần đây.
+        const handleFocus = () => { if (!input.value.trim()) moLichSu(); };
         input.addEventListener('input', handleInput);
-        return () => input.removeEventListener('input', handleInput);
-    }, []);
+        input.addEventListener('focus', handleFocus);
+        return () => {
+            input.removeEventListener('input', handleInput);
+            input.removeEventListener('focus', handleFocus);
+        };
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    /** Tải và hiện lịch sử phân tích (lỗi / chưa đăng nhập / rỗng thì thôi, không báo). */
+    function moLichSu() {
+        PhanTichAPI.lichSu()
+            .then((ds) => {
+                const input = document.getElementById('search-input');
+                if (input?.value.trim()) return; // người dùng đã gõ trong lúc chờ
+                setLichSu(Array.isArray(ds) ? ds : []);
+                setXemLichSu(Array.isArray(ds) && ds.length > 0);
+            })
+            .catch(() => setXemLichSu(false));
+    }
+
+    const xoaMot = async (e, id) => {
+        e.stopPropagation();
+        setLichSu((ds) => {
+            const con = ds.filter((d) => d.id !== id);
+            if (!con.length) setXemLichSu(false);
+            return con;
+        });
+        await PhanTichAPI.xoaLichSu(id).catch(() => {});
+    };
+    const xoaHet = async (e) => {
+        e.stopPropagation();
+        setLichSu([]);
+        setXemLichSu(false);
+        await PhanTichAPI.xoaLichSu().catch(() => {});
+    };
 
     useEffect(() => {
         const handleClick = (e) => {
             if (ref.current && !ref.current.contains(e.target) && e.target.id !== 'search-input') {
                 setVisible(false);
+                setXemLichSu(false);
             }
         };
         document.addEventListener('mousedown', handleClick);
@@ -52,7 +93,7 @@ export default function SearchResults() {
     }, []);
 
     useEffect(() => {
-        window._reactClearSearch = () => { setVisible(false); setResults([]); };
+        window._reactClearSearch = () => { setVisible(false); setResults([]); setXemLichSu(false); };
         return () => { delete window._reactClearSearch; };
     }, []);
 
@@ -81,6 +122,39 @@ export default function SearchResults() {
     }, [favorites]);
 
     const bangPhanTich = phanTich && <BangPhanTich text={phanTich} onDong={() => setPhanTich(null)} />;
+
+    if (!query && xemLichSu && lichSu.length) {
+        return (
+            <>
+                <div id="search-results" className="search-results active" ref={ref}>
+                    <div className="search-results-header">
+                        <span className="search-topic-badge"><i className="fas fa-clock-rotate-left"></i> Phân tích gần đây</span>
+                        <button type="button" className="search-lich-su-xoa-het" onClick={xoaHet}>Xoá hết</button>
+                    </div>
+                    {lichSu.map((d) => (
+                        <div
+                            key={d.id}
+                            role="button"
+                            tabIndex={0}
+                            className="search-result-item search-lich-su"
+                            onClick={() => { setXemLichSu(false); setPhanTich(d.text); }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') { setXemLichSu(false); setPhanTich(d.text); } }}
+                        >
+                            <i className="fas fa-diagram-project"></i>
+                            <span>
+                                <strong>{layNgonNgu(d.lang).co || ''} {d.text}</strong>
+                                {d.nghia && <small>{d.nghia}</small>}
+                            </span>
+                            <button type="button" className="search-lich-su-xoa" aria-label={`Xoá khỏi lịch sử: ${d.text}`} onClick={(e) => xoaMot(e, d.id)}>
+                                <i className="fas fa-times"></i>
+                            </button>
+                        </div>
+                    ))}
+                </div>
+                {bangPhanTich}
+            </>
+        );
+    }
 
     if (!visible || !query) {
         return <><div id="search-results" className="search-results"></div>{bangPhanTich}</>;

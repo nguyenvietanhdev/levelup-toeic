@@ -6,11 +6,13 @@ jest.mock('../config/openai', () => ({ chatCompletion: jest.fn() }));
 jest.mock('../models/PhanTichCau', () => ({ findOneAndUpdate: jest.fn(), updateOne: jest.fn() }));
 jest.mock('../models/PhanTichLuot', () => ({ findOneAndUpdate: jest.fn(), updateOne: jest.fn(), findOne: jest.fn() }));
 jest.mock('../models/PhatAmTra', () => ({}));
+jest.mock('../models/PhanTichLichSu', () => ({ updateOne: jest.fn(), find: jest.fn(), deleteMany: jest.fn() }));
 jest.mock('../models/PhatAmLuot', () => ({}));
 
 const { chatCompletion } = require('../config/openai');
 const Cache = require('../models/PhanTichCau');
 const Luot = require('../models/PhanTichLuot');
+const LichSu = require('../models/PhanTichLichSu');
 const P = require('../services/phanTichCau');
 
 const lean = (v) => ({ lean: () => Promise.resolve(v) });
@@ -30,6 +32,9 @@ beforeEach(() => {
     Luot.updateOne.mockReturnValue(Promise.resolve({}));
     Luot.findOne.mockReturnValue({ select: () => lean({ so: 1 }) });
     chatCompletion.mockResolvedValue({ success: true, content: JSON.stringify(KQ) });
+    LichSu.updateOne.mockResolvedValue({});
+    LichSu.find.mockImplementation(() => ({ sort: () => ({ skip: () => ({ select: () => lean([]) }), limit: () => lean([]) }) }));
+    LichSu.deleteMany.mockResolvedValue({ deletedCount: 0 });
 });
 
 test('câu mới: hỏi AI một lần, lưu kho chung, trả nghĩa + cấu trúc + thành phần + ngữ pháp', async () => {
@@ -83,3 +88,38 @@ test('làm sạch: thiếu nghĩa thì bỏ; cắt danh sách; bỏ mục rỗng
     expect(r.nguPhap).toEqual([]);
     expect(r.luuY).toEqual(['m']);
 });
+
+describe('lịch sử phân tích theo tài khoản', () => {
+    test('phân tích (mới hoặc từ kho chung) đều ghi vào lịch sử của người dùng kèm nghĩa ngắn', async () => {
+        await P.phanTich('u1', { text: 'What are you doing?', lang: 'en' });
+        expect(LichSu.updateOne).toHaveBeenCalledWith(
+            { userId: 'u1', khoa: 'en:what are you doing' },
+            { $set: { lang: 'en', text: 'What are you doing?', nghia: 'Bạn đang làm gì vậy?' } },
+            { upsert: true },
+        );
+        LichSu.updateOne.mockClear();
+        Cache.findOneAndUpdate.mockReturnValue(lean({ ketQua: KQ }));
+        await P.phanTich('u2', { text: 'what are you doing', lang: 'en' });
+        expect(LichSu.updateOne.mock.calls[0][0]).toEqual({ userId: 'u2', khoa: 'en:what are you doing' });
+    });
+    test('quá trần thì xoá các câu cũ nhất', async () => {
+        LichSu.find.mockImplementation(() => ({ sort: () => ({ skip: (n) => { expect(n).toBe(P.TOI_DA_LICH_SU); return { select: () => lean([{ _id: 'cu1' }]) }; } }) }));
+        await P.phanTich('u1', { text: 'hello', lang: 'en' });
+        expect(LichSu.deleteMany).toHaveBeenCalledWith({ _id: { $in: ['cu1'] } });
+    });
+    test('lỗi ghi lịch sử không làm hỏng kết quả phân tích', async () => {
+        LichSu.updateOne.mockRejectedValue(new Error('DB lỗi'));
+        const r = await P.phanTich('u1', { text: 'hello', lang: 'en' });
+        expect(r.ketQua.nghia).toBe('Bạn đang làm gì vậy?');
+    });
+    test('đọc lịch sử: mới nhất trước, tối đa vài câu; xoá một câu / toàn bộ chỉ trong tài khoản đó', async () => {
+        const d = { _id: 'x1', text: 'hello', lang: 'en', nghia: 'xin chào', updatedAt: new Date(0) };
+        LichSu.find.mockImplementation((loc) => { expect(loc).toEqual({ userId: 'u1' }); return { sort: (s) => { expect(s).toEqual({ updatedAt: -1 }); return { limit: (n) => { expect(n).toBe(P.HIEN_LICH_SU); return lean([d]); } }; } }; });
+        expect(await P.lichSu('u1')).toEqual([{ id: 'x1', text: 'hello', lang: 'en', nghia: 'xin chào', luc: d.updatedAt }]);
+        await P.xoaLichSu('u1', 'x1');
+        expect(LichSu.deleteMany).toHaveBeenCalledWith({ userId: 'u1', _id: 'x1' });
+        await P.xoaLichSu('u1');
+        expect(LichSu.deleteMany).toHaveBeenLastCalledWith({ userId: 'u1' });
+    });
+});
+

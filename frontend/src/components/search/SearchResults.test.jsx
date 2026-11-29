@@ -6,7 +6,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ search: vi.fn() }));
-const pt = vi.hoisted(() => ({ phanTich: vi.fn() }));
+const pt = vi.hoisted(() => ({ phanTich: vi.fn(), lichSu: vi.fn(), xoaLichSu: vi.fn() }));
 const loa = vi.hoisted(() => ({ speakWord: vi.fn() }));
 const nguPhap = vi.hoisted(() => ({ moNguPhap: vi.fn() }));
 vi.mock('@api/vocabulary.js', () => ({ VocabularyAPI: api, getVocabLang: () => 'en' }));
@@ -46,6 +46,8 @@ async function go(input, value) {
 beforeEach(() => {
     api.search.mockReset().mockResolvedValue({ success: true, data: [] });
     pt.phanTich.mockReset().mockResolvedValue(KQ);
+    pt.lichSu.mockReset().mockResolvedValue([]);
+    pt.xoaLichSu.mockReset().mockResolvedValue({ daXoa: 1 });
     nguPhap.moNguPhap.mockClear();
 });
 
@@ -88,3 +90,55 @@ describe('thanh tìm kiếm', () => {
         expect((await screen.findByRole('alert')).textContent).toMatch(/hết 30 lượt/);
     });
 });
+
+describe('lịch sử phân tích (theo tài khoản)', () => {
+    const LS = [
+        { id: 'a', text: 'What are you doing?', lang: 'en', nghia: 'Bạn đang làm gì vậy?' },
+        { id: 'b', text: '你好', lang: 'zh', nghia: 'Xin chào' },
+    ];
+    async function moO(input) {
+        await act(async () => { input.dispatchEvent(new Event('focus')); });
+    }
+
+    test('bấm vào ô khi chưa gõ: hiện các câu đã phân tích kèm nghĩa; bấm câu thì mở bảng phân tích', async () => {
+        pt.lichSu.mockResolvedValue(LS);
+        const input = moTrang();
+        await moO(input);
+        expect(await screen.findByText('Phân tích gần đây')).toBeTruthy();
+        expect(screen.getByText('Bạn đang làm gì vậy?')).toBeTruthy();
+        fireEvent.click(screen.getByText(/你好/));
+        await waitFor(() => expect(pt.phanTich).toHaveBeenCalledWith('你好', 'en'));
+        expect(await screen.findByRole('dialog')).toBeTruthy();
+    });
+
+    test('bắt đầu gõ: lịch sử ẩn, quay về gợi ý thường', async () => {
+        pt.lichSu.mockResolvedValue(LS);
+        const input = moTrang();
+        await moO(input);
+        await screen.findByText('Phân tích gần đây');
+        await go(input, 'arr');
+        expect(screen.queryByText('Phân tích gần đây')).toBeNull();
+        expect(await screen.findByRole('button', { name: /Phân tích ngữ pháp kèm nghĩa/ })).toBeTruthy();
+    });
+
+    test('xoá một câu và xoá hết', async () => {
+        pt.lichSu.mockResolvedValue(LS);
+        const input = moTrang();
+        await moO(input);
+        fireEvent.click(await screen.findByRole('button', { name: 'Xoá khỏi lịch sử: 你好' }));
+        expect(pt.xoaLichSu).toHaveBeenCalledWith('b');
+        expect(screen.queryByText(/你好/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Xoá hết' }));
+        expect(pt.xoaLichSu).toHaveBeenLastCalledWith();
+        await waitFor(() => expect(screen.queryByText('Phân tích gần đây')).toBeNull());
+    });
+
+    test('chưa có lịch sử (hoặc chưa đăng nhập): không hiện gì', async () => {
+        pt.lichSu.mockRejectedValue(new Error('401'));
+        const input = moTrang();
+        await moO(input);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByText('Phân tích gần đây')).toBeNull();
+    });
+});
+

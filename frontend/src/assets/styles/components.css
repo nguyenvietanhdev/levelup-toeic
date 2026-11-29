@@ -13252,3 +13252,10 @@ button.hs-muc:not(:disabled):hover { border-color: var(--accent-color); }
 .pt-ngu-phap p { margin: 4px 0 0; }
 .pt-ngu-phap-dau { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .pt-trich { color: var(--text-secondary); }
+.search-results .search-lich-su { display: flex; align-items: center; gap: 10px; padding-right: var(--spacing-md); }
+.search-results .search-lich-su > i { color: var(--accent-color); }
+.search-results .search-lich-su span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.search-results .search-lich-su strong, .search-results .search-lich-su small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-results .search-lich-su small { color: var(--text-secondary); }
+.search-lich-su-xoa, .search-lich-su-xoa-het { border: none; background: none; color: var(--text-secondary); cursor: pointer; padding: 4px 6px; font: inherit; }
+.search-lich-su-xoa:hover, .search-lich-su-xoa-het:hover { color: var(--danger-color, #e5484d); }

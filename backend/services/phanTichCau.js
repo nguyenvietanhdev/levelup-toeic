@@ -8,6 +8,7 @@
  */
 const PhanTichCau = require('../models/PhanTichCau');
 const PhanTichLuot = require('../models/PhanTichLuot');
+const PhanTichLichSu = require('../models/PhanTichLichSu');
 const { parseJson } = require('./essayGrader');
 const { homNayVN } = require('./loTrinh');
 const { chonNgonNgu, khoaTra } = require('./phatAm');
@@ -23,6 +24,9 @@ const TOI_DA_KY_TU = 300;
 const TOI_DA_THANH_PHAN = 16;
 const TOI_DA_NGU_PHAP = 6;
 const TOI_DA_LUU_Y = 3;
+/** Lịch sử: giữ tối đa chừng này câu mỗi người; thanh tìm kiếm hiện vài câu mới nhất. */
+const TOI_DA_LICH_SU = 30;
+const HIEN_LICH_SU = 10;
 
 const cat = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -103,7 +107,10 @@ async function phanTich(userId, { text: tho, lang: muon } = {}, now = new Date()
     const goi = { lang, tenNgonNgu: tenViet(lang), text };
 
     const daCo = await PhanTichCau.findOneAndUpdate({ khoa }, { $inc: { luotXem: 1 } }, { new: true }).lean();
-    if (daCo) return { ...goi, ketQua: daCo.ketQua, tuCache: true, conLuot: await conLuot(userId, now) };
+    if (daCo) {
+        await ghiLichSu(userId, { khoa, lang, text, nghia: daCo.ketQua?.nghia });
+        return { ...goi, ketQua: daCo.ketQua, tuCache: true, conLuot: await conLuot(userId, now) };
+    }
 
     if (!(await layLuot(userId, now))) {
         return { loi: `Hôm nay bạn đã dùng hết ${LUOT_MOI_NGAY} lượt phân tích bằng AI. Hãy thử lại vào ngày mai.`, ma: 429 };
@@ -119,7 +126,39 @@ async function phanTich(userId, { text: tho, lang: muon } = {}, now = new Date()
         return { loi: 'AI chưa trả lời được, hãy thử lại sau ít phút.', ma: 503 };
     }
     await PhanTichCau.updateOne({ khoa }, { $setOnInsert: { khoa, lang, text, ketQua } }, { upsert: true }).catch(() => {});
+    await ghiLichSu(userId, { khoa, lang, text, nghia: ketQua.nghia });
     return { ...goi, ketQua, tuCache: false, conLuot: await conLuot(userId, now) };
 }
 
-module.exports = { phanTich, conLuot, chuanHoaKetQua, promptHe, LUOT_MOI_NGAY, TOI_DA_KY_TU };
+/**
+ * Ghi (hoặc đưa lên đầu) một câu vào lịch sử của người dùng, rồi cắt còn TOI_DA_LICH_SU câu mới
+ * nhất. Lỗi ghi lịch sử không được làm hỏng kết quả phân tích.
+ */
+async function ghiLichSu(userId, { khoa, lang, text, nghia }) {
+    try {
+        await PhanTichLichSu.updateOne(
+            { userId, khoa },
+            { $set: { lang, text, nghia: cat(nghia, 160) } }, // timestamps tự đặt updatedAt = bây giờ → lên đầu danh sách
+            { upsert: true },
+        );
+        const thua = await PhanTichLichSu.find({ userId }).sort({ updatedAt: -1 }).skip(TOI_DA_LICH_SU).select('_id').lean();
+        if (thua.length) await PhanTichLichSu.deleteMany({ _id: { $in: thua.map((d) => d._id) } });
+    } catch (err) {
+        logger.warn('Phân tích ngữ pháp: không ghi được lịch sử', { message: err?.message });
+    }
+}
+
+/** Các câu đã phân tích gần đây nhất của người dùng (cho thanh tìm kiếm khi chưa gõ gì). */
+async function lichSu(userId) {
+    const ds = await PhanTichLichSu.find({ userId }).sort({ updatedAt: -1 }).limit(HIEN_LICH_SU).lean();
+    return ds.map((d) => ({ id: String(d._id), text: d.text, lang: d.lang, nghia: d.nghia, luc: d.updatedAt }));
+}
+
+/** Xoá một câu (`id`) hoặc toàn bộ lịch sử (không truyền `id`) của người dùng. */
+async function xoaLichSu(userId, id) {
+    const loc = id ? { userId, _id: id } : { userId };
+    const r = await PhanTichLichSu.deleteMany(loc);
+    return { daXoa: r?.deletedCount ?? 0 };
+}
+
+module.exports = { phanTich, conLuot, lichSu, xoaLichSu, ghiLichSu, chuanHoaKetQua, promptHe, LUOT_MOI_NGAY, TOI_DA_KY_TU, TOI_DA_LICH_SU, HIEN_LICH_SU };

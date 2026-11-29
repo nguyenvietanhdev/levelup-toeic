@@ -19,4 +19,12 @@ export const PhanTichAPI = {
     async phanTich(text, lang) {
         return unwrap(await Http.post('/phan-tich-cau', { text, lang }));
     },
+    /** Các câu đã phân tích gần đây: `[{ id, text, lang, nghia, luc }]`. Không gọi AI. */
+    async lichSu() {
+        return unwrap(await Http.get('/phan-tich-cau/lich-su'));
+    },
+    /** Xoá một câu khỏi lịch sử (`id`) hoặc toàn bộ (không truyền). */
+    async xoaLichSu(id) {
+        return unwrap(await Http.delete(id ? `/phan-tich-cau/lich-su/${encodeURIComponent(id)}` : '/phan-tich-cau/lich-su'));
+    },
 };
