@@ -38,6 +38,67 @@ const CLICK_VOLUME = 0.22;
 // mà nhân bản là hai bản chạy song song lệch pha, và không còn tay cầm nào để
 // tắt riêng nó (stopAllSounds tắt sạch cả âm đúng/sai).
 let _bgm = null;
+/** URL tạm (object URL) của bài người dùng đang phát — thu hồi khi tắt để không rò bộ nhớ. */
+let _bgmUrl = null;
+/** Bài đang phát: 'mac-dinh' hoặc id bài người dùng. */
+let _bgmBai = null;
+let _bgmVolume = 0.5;
+/** Mỗi lần bật/đổi/tắt tăng một: lời gọi bất đồng bộ cũ (đọc IndexedDB) về muộn thì bỏ. */
+let _bgmLuot = 0;
+/** Đang đọc bài để phát (chưa có `_bgm`): chặn bật trùng trong lúc chờ. */
+let _dangMo = false;
+
+function _donBgm() {
+    if (_bgm) { _bgm.onended = null; _bgm.pause(); _bgm.currentTime = 0; }
+    if (_bgmUrl) { try { URL.revokeObjectURL(_bgmUrl); } catch { /* bỏ qua */ } }
+    _bgm = null;
+    _bgmUrl = null;
+    _bgmBai = null;
+}
+
+/**
+ * Phát theo lựa chọn (lib/nhacNen.js): nhạc mặc định, một bài của người dùng (lặp lại), hoặc trộn
+ * các bài của người dùng (hết bài thì sang bài ngẫu nhiên khác). Không đọc được bài (đã xoá, trình
+ * duyệt chặn IndexedDB) thì lùi về nhạc mặc định.
+ */
+async function _phatTheoChon(luot) {
+    const { docChon, dsBai, layNhac, baiNgauNhien, TRON, MAC_DINH } = await import('@lib/nhacNen.js');
+    const chon = docChon();
+    let id = null;
+    let blob = null;
+    try {
+        if (chon === TRON) {
+            id = baiNgauNhien((await dsBai()).map((b) => b.id), _bgmBai);
+        } else if (chon !== MAC_DINH) {
+            id = chon;
+        }
+        if (id) blob = await layNhac(id);
+    } catch { blob = null; }
+    if (luot !== _bgmLuot) return; // đã tắt hoặc đã đổi bài trong lúc chờ
+
+    const url = blob ? URL.createObjectURL(blob) : Config.sounds?.making;
+    if (!url) return;
+    const audio = new Audio(url);
+    audio.volume = _bgmVolume;
+    // Một bài (hoặc nhạc mặc định) thì lặp; trộn thì hết bài sang bài khác.
+    audio.loop = !(blob && chon === TRON);
+    if (!audio.loop) {
+        audio.onended = () => {
+            if (_bgm !== audio) return;
+            const l = ++_bgmLuot;
+            const truoc = _bgmBai;
+            _donBgm();
+            _bgmBai = truoc; // để lần bốc sau tránh lặp đúng bài vừa phát
+            _dangMo = true;
+            _phatTheoChon(l).finally(() => { if (l === _bgmLuot) _dangMo = false; });
+        };
+    }
+    _bgm = audio;
+    _bgmUrl = blob ? url : null;
+    _bgmBai = blob ? id : MAC_DINH;
+    // Trình duyệt chặn autoplay thì bỏ qua, không để lại tay cầm chết.
+    audio.play().catch(() => { if (_bgm === audio) _donBgm(); });
+}
 
 /**
  * Bật nhạc nền luyện tập. Gọi lại khi đang chạy là no-op, nên bắt đầu bộ mới
@@ -45,24 +106,39 @@ let _bgm = null;
  */
 export function startPracticeBgm(volume = 0.5) {
     if (GameState.state?.settings?.practiceSoundEnabled === false) return;
-    if (_bgm) return;
-    const url = Config.sounds?.making;
-    if (!url) return;
-
-    const audio = new Audio(url);
-    audio.loop = true;      // hết file thì tua lại — luyện lâu hơn bài nhạc là chuyện thường
-    audio.volume = volume;
-    _bgm = audio;
-    // Trình duyệt chặn autoplay thì bỏ qua, không để lại tay cầm chết.
-    audio.play().catch(() => { if (_bgm === audio) _bgm = null; });
+    if (_bgm || _dangMo) return;
+    _bgmVolume = volume;
+    _dangMo = true;
+    const luot = ++_bgmLuot;
+    _phatTheoChon(luot).finally(() => { if (luot === _bgmLuot) _dangMo = false; });
 }
 
 /** Tắt nhạc nền. Gọi khi không chạy là no-op. */
 export function stopPracticeBgm() {
-    if (!_bgm) return;
-    _bgm.pause();
-    _bgm.currentTime = 0;
-    _bgm = null;
+    _bgmLuot += 1; // huỷ lời gọi đang chờ
+    _dangMo = false;
+    _donBgm();
+}
+
+/** Nhạc nền có đang phát không. */
+export const dangPhatBgm = () => !!_bgm;
+
+/**
+ * Đổi sang lựa chọn kế tiếp (mặc định → bài 1 → … → trộn → mặc định), lưu lại, và phát ngay nếu
+ * nhạc đang chạy. Trả `{ chon, ten }` để báo cho người dùng.
+ */
+export async function doiNhacNen() {
+    const { docChon, ghiChon, dsBai, chonKeTiep, TRON, MAC_DINH } = await import('@lib/nhacNen.js');
+    const ds = await dsBai().catch(() => []);
+    const chon = chonKeTiep(docChon(), ds.map((b) => b.id));
+    ghiChon(chon);
+    const ten = chon === MAC_DINH ? 'Nhạc mặc định' : chon === TRON ? 'Trộn các bài của bạn' : (ds.find((b) => b.id === chon)?.ten || 'Bài của bạn');
+    if (_bgm || _dangMo) {
+        const vol = _bgm ? _bgm.volume : _bgmVolume;
+        stopPracticeBgm();
+        startPracticeBgm(vol);
+    }
+    return { chon, ten, soBai: ds.length };
 }
 
 export function initUiClickSound() {

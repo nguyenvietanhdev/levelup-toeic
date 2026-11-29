@@ -13215,3 +13215,13 @@ button.hs-muc:not(:disabled):hover { border-color: var(--accent-color); }
 .pa-o-luu-y { font-size: .75rem; color: var(--text-secondary); }
 @media (max-width: 600px) { .pa-bang-luoi { grid-template-columns: repeat(2, 1fr); } }
 
+
+/* ===== Nhạc nền tự chọn ===== */
+.nhac-nen { display: grid; gap: 6px; margin-top: 10px; }
+.nhac-nen-dong { display: flex; align-items: center; gap: 8px; }
+.nhac-nen-dong > label, label.nhac-nen-dong { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.nhac-nen-dong span { overflow-wrap: anywhere; }
+.nhac-nen-dong small { color: var(--text-secondary); }
+.nhac-nen-them { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.nhac-nen-them small { color: var(--text-secondary); }
+.practice-doi-nhac { flex-shrink: 0; }

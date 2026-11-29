@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useGame } from '@game/GameContext.jsx';
 import { EventBus, GameEvents } from '@game/eventBus.js';
 import { PracticeManager } from '@components/practice/practiceManager.js';
-import { stopPracticeBgm } from '@game/uiSounds.js';
+import { stopPracticeBgm, doiNhacNen } from '@game/uiSounds.js';
+import { Notification } from '@ui/Toaster.jsx';
 import FavoriteButton from '@components/favorites/FavoriteButton.jsx';
 import { LangPairSwitch } from './LangPairSwitch.jsx';
 
@@ -140,6 +141,24 @@ export default function PracticeScreen({ active }) {
                     Settings, mà đó là hai lựa chọn nằm hai chỗ khác nhau. */}
                 <LangPairSwitch />
                 <FavoriteButton />
+                {/* Đổi nhạc nền ngay tại chỗ: mặc định → các bài của bạn → trộn (chọn kỹ ở Cài đặt → Âm thanh). */}
+                {window.GameState?.state?.settings?.practiceSoundEnabled !== false && (
+                    <button
+                        type="button"
+                        className="icon-btn practice-doi-nhac"
+                        title="Đổi nhạc nền"
+                        aria-label="Đổi nhạc nền"
+                        onClick={async () => {
+                            const r = await doiNhacNen();
+                            Notification.info(
+                                r.soBai ? `Đang phát: ${r.ten}` : `${r.ten}. Thêm nhạc của bạn ở Cài đặt → Âm thanh.`,
+                                'Nhạc nền',
+                            );
+                        }}
+                    >
+                        <i className="fas fa-music"></i>
+                    </button>
+                )}
                 {timerVisible && (
                     <div className="practice-timer">
                         <i className="fas fa-clock"></i>

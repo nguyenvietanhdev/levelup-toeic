@@ -1,5 +1,6 @@
 // "Sound" panel. Presentational — state/handlers passed from SettingsScreen.
 import Toggle from './Toggle.jsx';
+import QuanLyNhacNen from './QuanLyNhacNen.jsx';
 import FlagIcon from '@ui/FlagIcon.jsx';
 
 // Thụt lề + vạch trái cho cài đặt PHỤ THUỘC một toggle phía trên (cùng quy ước
@@ -94,6 +95,12 @@ export default function SoundPanel({
                                 localStorage.setItem('practiceSoundEnabled', JSON.stringify(v));
                             }} />
                         </div>
+                        {s.practiceSoundEnabled !== false && (
+                            <div className="setting-item" style={{ ...NESTED, display: 'block' }}>
+                                <div className="setting-info"><h4>Chọn nhạc nền</h4><p>Nhạc có sẵn, hoặc nhạc của bạn tải từ máy lên</p></div>
+                                <QuanLyNhacNen />
+                            </div>
+                        )}
                     </>
                 )}
 
