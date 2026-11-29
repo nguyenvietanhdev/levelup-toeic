@@ -43,3 +43,16 @@ describe('bước dịch nghĩa (--dich)', () => {
         expect(docKetQuaLo('không phải JSON', 3).size).toBe(0);
     });
 });
+
+describe('nhập kho Nhật/Hàn qua admin TRƯỚC khi bật ngôn ngữ', () => {
+    test('?lang=ja / ko trỏ đúng kho riêng dù chưa mở cho người học — không ghi nhầm vào kho tiếng Anh', () => {
+        const { NGON_NGU_HOAT_DONG } = require('../config/ngonNgu');
+        const { khoTuVung, truongDauMuc } = require('../services/khoTuVung');
+        expect(NGON_NGU_HOAT_DONG).not.toContain('ja'); // đúng tình huống: chưa bật
+        expect(khoTuVung('ja').modelName).toBe('VocabularyJa');
+        expect(khoTuVung('ko').modelName).toBe('VocabularyKo');
+        expect(truongDauMuc('ja')).toBe('ja');
+        expect(khoTuVung('xx').modelName).toBe('Vocabulary');
+        expect(khoTuVung('bi', { coBi: true }).modelName).toBe('VocabularyBi');
+    });
+});
