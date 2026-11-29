@@ -59,6 +59,9 @@ const BO_MAC_DINH = 'giaotiep';
 const BO_THEO_NGON_NGU = {
     en: ['giaotiep', 'toeic', 'ielts'],
     zh: ['giaotiep', 'hsk'],
+    // Tiếng Nhật/Hàn: chấm theo bộ Giao tiếp cho tới khi có bộ JLPT/TOPIK riêng.
+    ja: ['giaotiep'],
+    ko: ['giaotiep'],
     // Kho song ngữ Trung–Anh: người học ôn cả hai, nên được chọn mọi bộ.
     bi: ['giaotiep', 'toeic', 'ielts', 'hsk'],
 };

@@ -27,6 +27,7 @@ const { chiThiNham } = require('./nhamDiemYeu');
  * lúc không.
  */
 
+const { MA_NGON_NGU, tenChoPrompt } = require('../config/ngonNgu');
 const LANG_NAME = { en: 'English', zh: 'Mandarin Chinese' };
 
 /**
@@ -110,7 +111,9 @@ function parseOpening(content) {
 }
 
 function langName(lang) {
-    return LANG_NAME[lang] || LANG_NAME.en;
+    // Ngôn ngữ thêm sau (Nhật, Hàn… — sổ ngôn ngữ): tên lấy từ sổ. Trước đây rơi về "English"
+    // nên hội thoại tiếng Nhật/Hàn sẽ âm thầm nói tiếng Anh.
+    return LANG_NAME[lang] || (MA_NGON_NGU.includes(lang) ? tenChoPrompt(lang) : LANG_NAME.en);
 }
 
 /** Lấy tối đa `n` từ, ưu tiên những từ CHƯA dùng trong phiên. */

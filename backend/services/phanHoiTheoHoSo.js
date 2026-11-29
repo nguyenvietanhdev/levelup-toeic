@@ -49,7 +49,7 @@ const TEN_CHU_DE_MUC_TIEU = {
     hsk: 'daily life, study, shopping and travel situations like those in HSK exams',
 };
 /** Mục tiêu chỉ dùng làm bối cảnh khi khớp ngôn ngữ bài: HSK không áp vào bài tiếng Anh. */
-const NGON_NGU_MUC_TIEU = { 'giao-tiep': 'en', toeic: 'en', ielts: 'en', hsk: 'zh' };
+const NGON_NGU_MUC_TIEU = { 'giao-tiep': 'en', toeic: 'en', ielts: 'en', hsk: 'zh', jlpt: 'ja', topik: 'ko' };
 const GIOI_HAN_YEU = 2;
 
 /** Đọc những gì cần biết từ hồ sơ cho bài của ngôn ngữ `lang` (thuần). `null` khi chưa có gì dùng được. */

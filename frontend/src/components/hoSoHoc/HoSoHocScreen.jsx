@@ -19,7 +19,19 @@ const MUC_TIEU = [
     { key: 'toeic', ten: 'TOEIC', icon: 'fa-file-lines', moTa: 'Theo dõi điểm từng Part, dự đoán điểm thi.' },
     { key: 'ielts', ten: 'IELTS', icon: 'fa-graduation-cap', moTa: 'Band Viết, Nói theo tiêu chí IELTS, đủ 4 kỹ năng. Cần học tiếng Anh.' },
     { key: 'hsk', ten: 'HSK', icon: 'fa-language', moTa: '4 kỹ năng theo tiêu chí HSK. Cần học tiếng Trung.' },
+    { key: 'jlpt', ten: 'JLPT', icon: 'fa-torii-gate', moTa: 'Nền tảng câu tiếng Nhật: trợ từ, thì, thể て, giao tiếp. Cần học tiếng Nhật.' },
+    { key: 'topik', ten: 'TOPIK', icon: 'fa-language', moTa: 'Nền tảng câu tiếng Hàn: trợ từ, thì, phủ định, giao tiếp. Cần học tiếng Hàn.' },
 ];
+
+/**
+ * Mục tiêu có phần "nền tảng câu" từ test đầu vào của một ngôn ngữ (khớp MUC_TIEU_NEN_TANG ở
+ * backend/services/hoSoHoc.js), kèm lời mời làm test.
+ */
+const NEN_TANG = {
+    hsk: { lang: 'zh', moTa: 'Làm bài test tiếng Trung khoảng 8 phút: trật tự câu, 了/过/没, lượng từ, mẫu câu giao tiếp và nghe. Hệ thống tìm chỗ bạn đang vướng và thêm bài luyện vào lộ trình HSK.' },
+    jlpt: { lang: 'ja', moTa: 'Làm bài test tiếng Nhật khoảng 8 phút: trợ từ は/が/を/に/で, thì lịch sự, thể て, mẫu câu giao tiếp và nghe. Hệ thống tìm chỗ bạn đang vướng để bạn luyện đúng chỗ.' },
+    topik: { lang: 'ko', moTa: 'Làm bài test tiếng Hàn khoảng 8 phút: trợ từ 은/는·이/가·을/를, thì, phủ định, mẫu câu giao tiếp và nghe. Hệ thống tìm chỗ bạn đang vướng để bạn luyện đúng chỗ.' },
+};
 
 /** Chọn mục tiêu. Mục chưa có nội dung ghi "Sắp có" và không bấm được. */
 function LuoiMucTieu({ dangChon, dang, onChon }) {
@@ -55,8 +67,8 @@ const phat = (text, lang = 'en') => {
     try { GameLogic.speakWord(text, bcp47(lang)); } catch { /* không đọc được thì thôi */ }
 };
 
-const TEN_NGON_NGU = { en: 'tiếng Anh', zh: 'tiếng Trung' };
-const KY_NGHE = ['nghe', 'zh-nghe'];
+const TEN_NGON_NGU = { en: 'tiếng Anh', zh: 'tiếng Trung', ja: 'tiếng Nhật', ko: 'tiếng Hàn' };
+const KY_NGHE = ['nghe', 'zh-nghe', 'ja-nghe', 'ko-nghe'];
 
 /**
  * Kết quả test và chẩn đoán — dùng chung cho hồ sơ Giao tiếp (tiếng Anh) và nền tảng câu
@@ -234,13 +246,13 @@ export default function HoSoHocScreen({ active }) {
         }
     };
 
-    /** `lang`: 'en' = test Giao tiếp (đặt mục tiêu Giao tiếp), 'zh' = nền tảng câu cho mục tiêu HSK. */
+    /** `lang`: 'en' = test Giao tiếp (đặt mục tiêu Giao tiếp); 'zh' / 'ja' / 'ko' = nền tảng câu cho HSK / JLPT / TOPIK. */
     const moTest = async (lang = 'en') => {
         if (dang) return;
         setDang(true);
         setLoiTest('');
         try {
-            if (lang !== 'zh') await HoSoHocAPI.datMucTieu('giao-tiep');
+            if (lang === 'en') await HoSoHocAPI.datMucTieu('giao-tiep');
             const r = await HoSoHocAPI.moTest(coMic, lang);
             setLangTest(r.lang || lang);
             setBuoiId(r.id);
@@ -333,24 +345,24 @@ export default function HoSoHocScreen({ active }) {
                     <PanelBang bang={hoSo.bang} dang={dang} onDatDiem={(d) => doiMucTieu(hoSo.mucTieu, d)} />
                 )}
 
-                {isLoggedIn && pha === 'hoSo' && hoSo?.mucTieu === 'hsk' && hoSo.nenTang && (
+                {isLoggedIn && pha === 'hoSo' && NEN_TANG[hoSo?.mucTieu] && hoSo.nenTang && (
                     <>
-                        <h3 className="hs-tieu-de">Nền tảng câu tiếng Trung</h3>
+                        <h3 className="hs-tieu-de">Nền tảng câu {TEN_NGON_NGU[NEN_TANG[hoSo.mucTieu].lang]}</h3>
                         {hoSo.nenTang.testNgay ? (
                             <KetQuaTest
                                 kq={hoSo.nenTang}
                                 canXem={canXem}
                                 dang={dang}
                                 onLuyen={luyenKhung}
-                                onLamLai={() => moTest('zh')}
+                                onLamLai={() => moTest(NEN_TANG[hoSo.mucTieu].lang)}
                                 onLoTrinh={() => showScreen('lo-trinh-screen')}
                             />
                         ) : (
                             <MoiLamTest
-                                moTa="Làm bài test tiếng Trung khoảng 8 phút: trật tự câu, 了/过/没, lượng từ, mẫu câu giao tiếp và nghe. Hệ thống tìm chỗ bạn đang vướng và thêm bài luyện vào lộ trình HSK."
+                                moTa={NEN_TANG[hoSo.mucTieu].moTa}
                                 coMic={coMic}
                                 dang={dang}
-                                onBatDau={() => moTest('zh')}
+                                onBatDau={() => moTest(NEN_TANG[hoSo.mucTieu].lang)}
                             />
                         )}
                     </>
@@ -435,7 +447,7 @@ export default function HoSoHocScreen({ active }) {
                                             disabled={dang}
                                             maxLength={200}
                                             autoComplete="off"
-                                            placeholder={langTest === 'zh' ? 'Gõ câu tiếng Trung (chữ Hán)…' : 'Gõ câu tiếng Anh…'}
+                                            placeholder={langTest === 'zh' ? 'Gõ câu tiếng Trung (chữ Hán)…' : `Gõ câu ${TEN_NGON_NGU[langTest] || 'tiếng Anh'}…`}
                                             onChange={(e) => setNhap(e.target.value)}
                                         />
                                         <button type="submit" className="btn btn-primary" disabled={dang || !nhap.trim()}>Gửi</button>

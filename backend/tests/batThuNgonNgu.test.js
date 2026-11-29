@@ -77,3 +77,21 @@ describe('Phản xạ câu khi bật tiếng Nhật', () => {
         expect(khungCua('ja')).toBe(KHUNG_JA);
     });
 });
+
+describe('test đầu vào khi bật tiếng Nhật', () => {
+    test('câu đầu là trắc nghiệm khung tiếng Nhật; chẩn đoán theo các khung tiếng Nhật', () => {
+        const T = require('../services/kiemTraDauVao');
+        const q = T.chonCauTest(0, [], true, (ds) => ds[0], 'ja');
+        expect(q).toMatchObject({ kyNang: 'ja-tro-tu', loai: 'trac-nghiem', lang: 'ja' });
+        const kq = T.chanDoan([{ ...q, dung: true }], 'ja');
+        expect(kq.map((k) => k.kyNang)).toEqual(['ja-tro-tu', 'ja-thi', 'ja-the-te', 'ja-giao-tiep']);
+        expect(T.langTest('ja', 'ja')).toEqual({ lang: 'ja' });
+    });
+    test('hồ sơ: mục tiêu JLPT có phần nền tảng câu tiếng Nhật', () => {
+        const H = require('../services/hoSoHoc');
+        expect(H.MUC_TIEU_MO).toEqual(expect.arrayContaining(['jlpt', 'topik']));
+        const nt = H.nenTangCua({ testNgayJa: new Date(0), chanDoanJa: [{ kyNang: 'ja-thi' }] }, 'ja');
+        expect(nt).toMatchObject({ lang: 'ja', chanDoan: [{ kyNang: 'ja-thi' }] });
+        expect(nt.kyNang.map((k) => k.key)).toEqual(expect.arrayContaining(['ja-tro-tu', 'ja-nghe']));
+    });
+});

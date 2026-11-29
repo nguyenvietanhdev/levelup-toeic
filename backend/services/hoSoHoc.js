@@ -49,9 +49,13 @@ const NGUONG_YEU = 50;
 const NGUONG_VUNG = 75;
 const DU_DU_LIEU = 3;
 /** Các mục tiêu và ngôn ngữ học mà mỗi mục tiêu cần. */
-const MUC_TIEU_MO = ['giao-tiep', 'toeic', 'ielts', 'hsk'];
-const NGON_NGU_CUA = { 'giao-tiep': 'en', toeic: 'en', ielts: 'en', hsk: 'zh' };
-const TEN_NGON_NGU = { en: 'tiếng Anh', zh: 'tiếng Trung' };
+const MUC_TIEU_MO = ['giao-tiep', 'toeic', 'ielts', 'hsk', 'jlpt', 'topik'];
+const NGON_NGU_CUA = { 'giao-tiep': 'en', toeic: 'en', ielts: 'en', hsk: 'zh', jlpt: 'ja', topik: 'ko' };
+const TEN_NGON_NGU = { en: 'tiếng Anh', zh: 'tiếng Trung', ja: 'tiếng Nhật', ko: 'tiếng Hàn' };
+/** Hậu tố các trường lưu riêng theo ngôn ngữ trong HoSoHocVien (testNgayZh, chanDoanJa…). */
+const HAU_TO = { zh: 'Zh', ja: 'Ja', ko: 'Ko' };
+/** Mục tiêu có phần "nền tảng câu" từ test đầu vào của ngôn ngữ đó. */
+const MUC_TIEU_NEN_TANG = { hsk: 'zh', jlpt: 'ja', topik: 'ko' };
 
 function capNhatKyNang(k, dung, now = new Date()) {
     return {
@@ -141,21 +145,28 @@ async function ghiKetQua(userId, ketQua, now = new Date()) {
     if (Object.keys(doi).length) await HoSoHocVien.updateOne({ userId }, { $set: doi }, { upsert: true });
 }
 
+/** Khoá các khung Phản xạ câu của từng ngôn ngữ (chọn trọng tâm luyện). */
+const KHUNG_KEYS_THEO_NGON_NGU = { zh: KHUNG_KEYS_ZH, ja: KHUNG_JA.map((k) => k.key), ko: KHUNG_KO.map((k) => k.key) };
+
 /**
- * Nền tảng câu tiếng Trung từ test đầu vào HSK và Phản xạ câu tiếng Trung (thuần). Cùng
- * cách tính với hồ sơ Giao tiếp, nhưng trên bộ khung tiếng Trung và phần lưu riêng.
+ * Nền tảng câu của một ngôn ngữ (Trung / Nhật / Hàn) từ test đầu vào và Phản xạ câu (thuần).
+ * Cùng cách tính với hồ sơ Giao tiếp, nhưng trên bộ khung của ngôn ngữ đó và phần lưu riêng.
  */
-function nenTangZh(doc) {
-    const kyNang = tomTatKyNang(doc?.kyNang, 'zh');
+function nenTangCua(doc, lang = 'zh') {
+    const h = HAU_TO[lang] || HAU_TO.zh;
+    const kyNang = tomTatKyNang(doc?.kyNang, lang);
     return {
-        testNgay: doc?.testNgayZh || null,
+        lang,
+        testNgay: doc?.[`testNgay${h}`] || null,
         kyNang,
         trinhDo: tongQuanTrinhDo(kyNang),
-        chanDoan: doc?.chanDoanZh || [],
-        soVoiTruoc: soSanhTest(doc?.lichSuTestZh),
-        trongTam: chonTrongTam(kyNang, [], KHUNG_KEYS_ZH),
+        chanDoan: doc?.[`chanDoan${h}`] || [],
+        soVoiTruoc: soSanhTest(doc?.[`lichSuTest${h}`]),
+        trongTam: chonTrongTam(kyNang, [], KHUNG_KEYS_THEO_NGON_NGU[lang] || []),
     };
 }
+/** Giữ tên cũ cho chỗ gọi tiếng Trung. */
+const nenTangZh = (doc) => nenTangCua(doc, 'zh');
 
 async function layHoSo(userId) {
     const doc = await HoSoHocVien.findOne({ userId }).lean();
@@ -173,7 +184,7 @@ async function layHoSo(userId) {
         ...(['ielts', 'hsk'].includes(doc?.mucTieu)
             ? { bang: await require('./hoSoBang').layHoSoBang(userId, doc.mucTieu, doc.chiTiet) }
             : {}),
-        ...(doc?.mucTieu === 'hsk' ? { nenTang: nenTangZh(doc) } : {}),
+        ...(MUC_TIEU_NEN_TANG[doc?.mucTieu] ? { nenTang: nenTangCua(doc, MUC_TIEU_NEN_TANG[doc.mucTieu]) } : {}),
     };
 }
 
@@ -212,7 +223,7 @@ async function datMucTieu(userId, mucTieu, { diemMucTieu } = {}) {
 }
 
 module.exports = {
-    KY_NANG, KY_NANG_ZH, KHUNG_KEYS_ZH, TEN_KY_NANG, MUC_TIEU_MO, NGUONG_YEU, NGUONG_VUNG, nenTangZh,
+    KY_NANG, KY_NANG_ZH, KHUNG_KEYS_ZH, TEN_KY_NANG, MUC_TIEU_MO, NGUONG_YEU, NGUONG_VUNG, nenTangZh, nenTangCua, HAU_TO, MUC_TIEU_NEN_TANG,
     capNhatKyNang, diemCua, mucCua, tomTatKyNang, tongQuanTrinhDo, chonTrongTam, anhKyNang, soSanhTest,
     ghiKetQua, layHoSo, datMucTieu,
 };

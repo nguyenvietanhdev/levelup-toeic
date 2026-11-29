@@ -16,9 +16,11 @@ const { THEO_ID, khungCua } = require('./phanXaKho');
 const { khopKho, aiCham } = require('./phanXa');
 const { TEN_KY_NANG, ghiKetQua, layHoSo, tomTatKyNang, tongQuanTrinhDo, anhKyNang } = require('./hoSoHoc');
 const { homNayVN } = require('./loTrinh');
-const { chuanMa, bangNgonNgu, nhanhNoiDung, MAC_DINH, tenVietGiuaCau } = require('../config/ngonNgu');
-// Nhánh nội dung theo ngôn ngữ (sổ ngôn ngữ): ngôn ngữ chưa viết nhánh → báo thiếu, không rơi về tiếng Anh.
-const nhanhKetQua = nhanhNoiDung('Kiểm tra đầu vào: kết quả và lời khuyên', ['en', 'zh', 'ja', 'ko']); // ja/ko không tới được: moTest chặn khi chưa có bộ đề
+const { chuanMa, bangNgonNgu, MAC_DINH, tenVietGiuaCau } = require('../config/ngonNgu');
+const { TRAC_NGHIEM_JA, NGHE_JA, CAU_THEO_MUC_JA, TRAC_NGHIEM_KO, NGHE_KO, CAU_THEO_MUC_KO } = require('./kiemTraDauVaoJaKo');
+const { HAU_TO } = require('./hoSoHoc');
+/** Mục tiêu đặt sau test theo ngôn ngữ của bài test. */
+const MUC_TIEU_SAU_TEST = { en: 'giao-tiep', zh: 'hsk', ja: 'jlpt', ko: 'topik' };
 
 /** Test có câu chấm bằng AI nên giới hạn số lần mở mỗi ngày. */
 const TOI_DA_MOI_NGAY = 3;
@@ -167,9 +169,16 @@ const BO_DE = {
         tracNghiem: TRAC_NGHIEM_ZH, nghe: NGHE_ZH, cauTheoMuc: CAU_THEO_MUC_ZH, kyNghe: 'zh-nghe', kyNoi: 'zh-noi',
         keHoach: keHoachCho(['zh-giao-tiep', 'zh-trat-tu', 'zh-da-lam', 'zh-luong-tu'], 'zh-nghe'),
     },
+    ja: {
+        tracNghiem: TRAC_NGHIEM_JA, nghe: NGHE_JA, cauTheoMuc: CAU_THEO_MUC_JA, kyNghe: 'ja-nghe', kyNoi: 'ja-noi',
+        keHoach: keHoachCho(['ja-tro-tu', 'ja-thi', 'ja-the-te', 'ja-giao-tiep'], 'ja-nghe'),
+    },
+    ko: {
+        tracNghiem: TRAC_NGHIEM_KO, nghe: NGHE_KO, cauTheoMuc: CAU_THEO_MUC_KO, kyNghe: 'ko-nghe', kyNoi: 'ko-noi',
+        keHoach: keHoachCho(['ko-tro-tu', 'ko-thi', 'ko-phu-dinh', 'ko-giao-tiep'], 'ko-nghe'),
+    },
 };
-// Nhật/Hàn: bộ đề đang soạn (đợt sau) — null = chưa có, moTest báo "sắp có".
-const boDe = bangNgonNgu('Kiểm tra đầu vào: bộ đề', { ...BO_DE, ja: null, ko: null });
+const boDe = bangNgonNgu('Kiểm tra đầu vào: bộ đề', BO_DE);
 const KE_HOACH = BO_DE.en.keHoach;
 
 const NGAU_NHIEN = (a) => a[Math.floor(Math.random() * a.length)];
@@ -297,7 +306,6 @@ async function moTest(userId, { coMic = true, lang: muon = '' } = {}, now = new 
     // Không nói rõ thì theo ngôn ngữ đang học, như trước khi có bộ đề tiếng Trung.
     const chon = langTest(muon || (chuanMa(p?.settings?.vocabLang)), p?.settings?.vocabLang);
     if (chon.loi) return { loi: chon.loi, ma: 400 };
-    if (!boDe(chon.lang)) return { loi: `Test đầu vào ${tenVietGiuaCau(chon.lang)} đang được soạn — sắp có.`, ma: 400 };
     const daMo = await BuoiKiemTra.countDocuments({ userId, createdAt: { $gte: homNayVN(now).dau } });
     if (daMo >= TOI_DA_MOI_NGAY) return { loi: 'Hôm nay bạn đã mở đủ số lượt test. Hãy thử lại vào ngày mai.', ma: 429 };
     const cauHienTai = chonCauTest(0, [], !!coMic, NGAU_NHIEN, chon.lang);
@@ -335,22 +343,24 @@ function cauCanXem(daLam) {
 }
 
 async function ketThuc(userId, daLam, now, lang = 'en') {
-    const zh = nhanhKetQua(lang) === 'zh';
-    const kyNoi = boDe(lang).kyNoi;
+    const L = chuanMa(lang);
+    const kyNoi = boDe(L).kyNoi;
     const ketQua = daLam.filter((c) => !c.khongChac).flatMap((c) => [
         { kyNang: c.kyNang, dung: c.dung },
         ...(c.loai === 'noi' ? [{ kyNang: kyNoi, dung: c.dung }] : []),
     ]);
     await ghiKetQua(userId, ketQua, now);
     const hs = await HoSoHocVien.findOne({ userId }).select('kyNang').lean();
-    const tomTat = tomTatKyNang(hs?.kyNang, lang);
+    const tomTat = tomTatKyNang(hs?.kyNang, L);
     const { diem } = tongQuanTrinhDo(tomTat);
     const lan = { ngay: now, diem, theoKyNang: anhKyNang(tomTat) };
-    // Tiếng Trung ghi vào phần riêng và giữ mục tiêu HSK; tiếng Anh như cũ (mục tiêu Giao tiếp).
-    await HoSoHocVien.updateOne({ userId }, zh
-        ? { $set: { testNgayZh: now, chanDoanZh: chanDoan(daLam, 'zh'), mucTieu: 'hsk' }, $push: { lichSuTestZh: { $each: [lan], $slice: -12 } } }
-        : { $set: { testNgay: now, chanDoan: chanDoan(daLam), mucTieu: 'giao-tiep' }, $push: { lichSuTest: { $each: [lan], $slice: -12 } } },
-    { upsert: true });
+    // Trung / Nhật / Hàn ghi vào phần riêng (testNgayZh, chanDoanJa…) và đặt mục tiêu HSK / JLPT /
+    // TOPIK; tiếng Anh như cũ (mục tiêu Giao tiếp).
+    const h = HAU_TO[L] || '';
+    await HoSoHocVien.updateOne({ userId }, {
+        $set: { [`testNgay${h}`]: now, [`chanDoan${h}`]: chanDoan(daLam, L), mucTieu: MUC_TIEU_SAU_TEST[L] || 'giao-tiep' },
+        $push: { [`lichSuTest${h}`]: { $each: [lan], $slice: -12 } },
+    }, { upsert: true });
     return { xong: true, hoSo: await layHoSo(userId), canXem: cauCanXem(daLam) };
 }
 

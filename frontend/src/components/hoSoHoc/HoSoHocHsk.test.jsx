@@ -76,9 +76,13 @@ describe('mục tiêu HSK', () => {
 
     test('làm xong: hiện chẩn đoán tiếng Trung và câu cần xem lại kèm pinyin', async () => {
         api.moTest.mockResolvedValue({ id: 't1', lang: 'zh', cau: { i: 14, tong: 15, loai: 'trac-nghiem', kyNang: 'zh-luong-tu', tenKyNang: 'Lượng từ', lang: 'zh', hoi: 'Điền lượng từ', lua: ['本', '个'] } });
+        // Làm xong thì màn quay về hồ sơ và tải lại từ server — server lúc đó trả hồ sơ ĐÃ có kết quả test.
+        // Để `get` trả hồ sơ cũ là mô phỏng sai, và chính nó làm test này lúc được lúc hỏng.
+        const daXong = HO_SO(new Date().toISOString());
+        api.get.mockResolvedValueOnce(HO_SO()).mockResolvedValue(daXong); // lần đầu: chưa test
         api.traLoi.mockResolvedValue({
             xong: true,
-            hoSo: HO_SO(new Date().toISOString()),
+            hoSo: daXong,
             canXem: [{ de: 'Ngày mai tôi học ở nhà.', dapAn: '我明天在家学习。', pinyin: 'Wǒ míngtiān zài jiā xuéxí.', cuaBan: '我学习在家明天', daNoi: false }],
         });
         render(<HoSoHocScreen active />);
@@ -88,5 +92,17 @@ describe('mục tiêu HSK', () => {
         expect(await screen.findByText('Wǒ míngtiān zài jiā xuéxí.', {}, { timeout: 3000 })).toBeTruthy();
         expect(screen.getByText(/Chưa nắm quy tắc/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Luyện khung này' })).toBeTruthy();
+    });
+});
+
+describe('mục tiêu JLPT / TOPIK', () => {
+    test('có thẻ JLPT, TOPIK; mục tiêu JLPT mời làm test tiếng Nhật và mở test ja, không đổi mục tiêu', async () => {
+        api.get.mockResolvedValue({ ...HO_SO(), mucTieu: 'jlpt' });
+        render(<HoSoHocScreen active />);
+        expect(await screen.findByText('Nền tảng câu tiếng Nhật')).toBeTruthy();
+        expect(screen.getByRole('button', { name: /TOPIK/ })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /Bắt đầu test/ }));
+        await waitFor(() => expect(api.moTest).toHaveBeenCalledWith(true, 'ja'));
+        expect(api.datMucTieu).not.toHaveBeenCalled();
     });
 });

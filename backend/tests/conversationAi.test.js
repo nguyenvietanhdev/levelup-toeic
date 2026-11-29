@@ -127,3 +127,18 @@ describe('chặn chi phí', () => {
         expect(src).toMatch(/userId,/);
     });
 });
+
+describe('hội thoại tiếng Nhật / Hàn', () => {
+    const { systemPrompt: sp } = require('../services/conversationAi');
+    const { BO_THEO_NGON_NGU } = require('../services/conversationGrader');
+    test('prompt nói tiếng Nhật / Hàn, không rơi về tiếng Anh', () => {
+        const ja = sp({ words: [], lang: 'ja' });
+        const ko = sp({ words: [], lang: 'ko' });
+        expect(String(ja)).toMatch(/Japanese/);
+        expect(String(ko)).toMatch(/Korean/);
+    });
+    test('kiểu chấm Nhật/Hàn chỉ có Giao tiếp (không TOEIC/IELTS/HSK)', () => {
+        expect(BO_THEO_NGON_NGU.ja).toEqual(['giaotiep']);
+        expect(BO_THEO_NGON_NGU.ko).toEqual(['giaotiep']);
+    });
+});
