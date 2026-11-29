@@ -25,7 +25,7 @@ function loadResolveLang() {
     // eslint-disable-next-line no-new-func
     // `chuanMa` lấy từ sổ ngôn ngữ (config/ngonNgu.js), như trong controller.
     const N = require('../config/ngonNgu');
-    return new Function('chuanMa', 'nhanDienChuViet', 'NGON_NGU_HOAT_DONG', `${hanSrc[0]}\n${fnSrc[0]}\nreturn resolveLang;`)(N.chuanMa, N.nhanDienChuViet, N.NGON_NGU_HOAT_DONG);
+    return new Function('chuanMa', 'nhanDienChuViet', 'MA_NGON_NGU', `${hanSrc[0]}\n${fnSrc[0]}\nreturn resolveLang;`)(N.chuanMa, N.nhanDienChuViet, N.MA_NGON_NGU);
 }
 
 const resolveLang = loadResolveLang();
@@ -79,5 +79,16 @@ describe('được dùng ở đường nhập từ', () => {
         expect(controller).toMatch(/lang: resolveLang\(lang, enL\)/);
         // Bản cũ tin hoàn toàn vào client.
         expect(controller).not.toMatch(/lang: lang === 'zh' \? 'zh' : 'en'/);
+    });
+});
+
+describe('tiếng Nhật / Hàn (nhận theo chữ viết, kể cả khi chưa mở cho phần học)', () => {
+    test('kana → ja, Hangul → ko', () => {
+        expect(resolveLang('en', 'ちょっと待ってください。')).toBe('ja');
+        expect(resolveLang(undefined, '날씨가 좋네요.')).toBe('ko');
+    });
+    test('toàn Kanji: client nói ja thì giữ ja, không thì vẫn là zh như trước', () => {
+        expect(resolveLang('ja', '勉強')).toBe('ja');
+        expect(resolveLang('en', '勉強')).toBe('zh');
     });
 });

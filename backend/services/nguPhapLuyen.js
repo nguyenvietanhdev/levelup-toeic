@@ -21,7 +21,7 @@
  * Mỗi câu đã làm được ghi vào lịch sử để xem lại, nghe lại và lưu vào Từ vựng riêng.
  */
 const NguPhapBaiTap = require('../models/NguPhapBaiTap');
-const { tenChoPrompt, chuanMa, locTheoNgonNgu, coChuViet, coKhoangTrang } = require('../config/ngonNgu');
+const { tenChoPrompt, MAC_DINH, nhanDienChuViet, coChuViet, coKhoangTrang } = require('../config/ngonNgu');
 const BuoiNguPhap = require('../models/BuoiNguPhap');
 const NguPhapTienDo = require('../models/NguPhapTienDo');
 const NguPhapLichSu = require('../models/NguPhapLichSu');
@@ -69,7 +69,6 @@ const tron = (a) => {
     }
     return b;
 };
-const RE_HAN = /[\u4e00-\u9fff]/;
 /** Câu đúng ngôn ngữ của mục (thuần): tiếng Trung phải có chữ Hán; không câu nào được là tiếng Việt. */
 const dungNgonNgu = (s, lang = 'en') => !!s && !RE_VIET.test(s) && coChuViet(s, lang);
 
@@ -107,10 +106,12 @@ function chuanHoaBoCau(o, lang = 'en') {
 const NGON_NGU_LUYEN = {
     en: { ten: 'English', cau: 'English sentence', thayDoi: '' },
     zh: { ten: 'Mandarin Chinese', cau: 'sentence in simplified Chinese characters', thayDoi: 'Write Chinese in simplified characters, no pinyin in sentences or options.' },
+    ja: { ten: 'Japanese', cau: 'Japanese sentence with kanji and kana', thayDoi: 'Write natural Japanese with kanji and kana, no furigana or romaji in sentences or options.' },
+    ko: { ten: 'Korean', cau: 'Korean sentence in Hangul', thayDoi: 'Write Korean in Hangul only, no romanization in sentences or options.' },
 };
 
 async function aiSoanBoCau(muc, userId, tranh = []) {
-    const lang = chuanMa(muc.lang);
+    const lang = chuanLang(muc.lang);
     const nn = NGON_NGU_LUYEN[lang];
     const res = await chatCompletion([
         {
@@ -338,8 +339,10 @@ async function traLoi(userId, buoiId, i, body = {}, now = new Date()) {
 
     const chu = typeof body.traLoi === 'string' ? body.traLoi.trim().slice(0, 240) : '';
     const dapAn = c.loai === 'chon' ? c.dapAn : c.dung;
-    // Ngôn ngữ theo id mục: kho tiếng Trung có tiền tố `zh-`; mục AI thì đọc từ bộ câu (chữ Hán).
-    const lang = String(mucId).startsWith('zh-') || RE_HAN.test(c.dung || c.de || '') ? 'zh' : 'en';
+    // Ngôn ngữ theo id mục: kho lõi có tiền tố mã (`zh-`, `ja-`, `ko-`); mục AI thì đọc từ chữ viết
+    // của bộ câu (kana → Nhật, Hangul → Hàn, Hán → Trung).
+    const theoId = /^([a-z]{2})-/.exec(String(mucId));
+    const lang = theoId && chuanLang(theoId[1]) === theoId[1] ? theoId[1] : chuanLang(nhanDienChuViet(c.dung || c.de || '') || MAC_DINH);
     let dung = false;
     let khongChac = false;
     let ghiChu = '';
@@ -372,7 +375,7 @@ async function traLoi(userId, buoiId, i, body = {}, now = new Date()) {
     return ketQua;
 }
 
-const locNgonNgu = (lang) => (locTheoNgonNgu(lang));
+const locNgonNgu = (lang) => (chuanLang(lang) === MAC_DINH ? { lang: { $in: [MAC_DINH, null] } } : { lang: chuanLang(lang) });
 
 /**
  * Mọi chủ điểm của một ngôn ngữ (kho lõi + mục AI trong thư viện) kèm bộ câu đã lưu. Mục AI đã bị

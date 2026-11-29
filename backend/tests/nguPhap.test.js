@@ -120,7 +120,7 @@ describe('kho lõi', () => {
     test('mục và nhóm nào cũng có ngôn ngữ; nhóm của mục cùng ngôn ngữ với mục', () => {
         const langNhom = new Map(NHOM.map((n) => [n.key, n.lang]));
         for (const m of MUC) {
-            expect(['en', 'zh']).toContain(m.lang);
+            expect(['en', 'zh', 'ja', 'ko']).toContain(m.lang);
             expect(langNhom.get(m.nhom)).toBe(m.lang);
         }
     });
@@ -412,5 +412,67 @@ describe('tiếng Trung', () => {
         aiTra({ ...BAN_ZH, ten: 'Câu bị động' });
         const r = await S.hoi('u1', 'bei bi dong kieu khac', NOW, 'zh');
         expect(r.muc?.id).not.toBe('bi-dong');
+    });
+});
+
+describe('kho lõi tiếng Nhật / Hàn', () => {
+    const { MUC_JA } = require('../services/nguPhapKhoJa');
+    const { MUC_KO } = require('../services/nguPhapKhoKo');
+    const { coChuViet } = require('../config/ngonNgu');
+    const { chuanLang, LANG_NGU_PHAP } = require('../services/nguPhapKho');
+
+    test.each([['ja', MUC_JA], ['ko', MUC_KO]])('%s: id có tiền tố mã, ví dụ đúng hệ chữ, có phiên âm và nghĩa', (ma, ds) => {
+        expect(ds.length).toBeGreaterThanOrEqual(12);
+        const ids = new Set();
+        for (const m of ds) {
+            expect(m.id.startsWith(`${ma}-`)).toBe(true);
+            expect(ids.has(m.id)).toBe(false);
+            ids.add(m.id);
+            expect(m.congThuc.length).toBeGreaterThan(0);
+            expect(m.vd.length).toBeGreaterThanOrEqual(2);
+            for (const v of m.vd) {
+                expect([m.id, v.en, coChuViet(v.en, ma)]).toEqual([m.id, v.en, true]);
+                expect(v.py && v.vi).toBeTruthy();
+            }
+        }
+    });
+
+    test('Nhật/Hàn có Công thức ngữ pháp dù chưa mở cho phần học (cờ coNguPhap, độc lập hoatDong)', () => {
+        expect(LANG_NGU_PHAP).toEqual(expect.arrayContaining(['en', 'zh', 'ja', 'ko']));
+        expect(chuanLang('ja')).toBe('ja');
+        expect(chuanLang('ko')).toBe('ko');
+        expect(chuanLang('xx')).toBe('en');
+    });
+});
+
+
+describe('tra cứu tiếng Nhật / Hàn', () => {
+    test('tim: kho lõi tiếng Nhật, không lẫn tiếng Anh/Trung; tìm được bằng chữ Nhật', async () => {
+        const r = await S.tim('u1', '', NOW, 'ja');
+        expect(r.lang).toBe('ja');
+        expect(r.muc.length).toBeGreaterThanOrEqual(12);
+        expect(r.muc.every((m) => m.id.startsWith('ja-') || m.nguon === 'ai')).toBe(true);
+        expect((await S.tim('u1', 'ください', NOW, 'ja')).muc.map((m) => m.id)).toContain('ja-te-kudasai');
+    });
+    test('tim tiếng Hàn: tìm bằng chữ Hangul (không bị tách chữ khi bỏ dấu)', async () => {
+        const r = await S.tim('u1', '싶어요', NOW, 'ko');
+        expect(r.muc.map((m) => m.id)).toContain('ko-go-sipeo');
+    });
+    test('hỏi AI chủ điểm tiếng Hàn: prompt tiếng Hàn, ví dụ phải viết bằng Hangul kèm romaja', async () => {
+        aiTra({
+            ok: true, ten: 'Đuôi -네요', congThuc: [{ nhan: 'Cảm thán', ct: 'A/V + 네요' }], dung: ['Ngạc nhiên'],
+            vd: [{ en: '날씨가 좋네요.', py: 'nalssiga jonneyo.', vi: 'Trời đẹp quá.' }, { en: 'It is nice.', py: 'x', vi: 'sai hệ chữ' }],
+            luuY: '',
+        });
+        const r = await S.hoi('u1', 'neyo', NOW, 'ko');
+        expect(chatCompletion.mock.calls.at(-1)[0][0].content).toMatch(/Korean grammar reference/);
+        expect(r.ketQua).toBe('ban-nhap');
+        expect(r.nhap.vd).toEqual([{ en: '날씨가 좋네요.', py: 'nalssiga jonneyo.', vi: 'Trời đẹp quá.' }]);
+        expect(r.nhap.lang).toBe('ko');
+    });
+    test('khoá câu hỏi tách theo ngôn ngữ (ja/ko không đè tiếng Anh)', () => {
+        expect(S.khoaHoi('ja', 'te')).toBe('hoi:ja:te');
+        expect(S.boTienTo('hoi:ko:neyo')).toBe('neyo');
+        expect(S.theoNgonNgu('ko')).toEqual({ lang: 'ko' });
     });
 });

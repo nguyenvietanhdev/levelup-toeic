@@ -1,4 +1,4 @@
-const { chuanMa } = require('../config/ngonNgu');
+const { MAC_DINH, MA_NGON_NGU, layNgonNgu } = require('../config/ngonNgu');
 /**
  * KHO LÕI của Công thức ngữ pháp — các chủ điểm cơ bản, viết tay để chắc đúng và tra ngay
  * không tốn AI. Chủ điểm ngoài kho do AI tạo (xem `services/nguPhap.js`).
@@ -463,13 +463,22 @@ const MUC_EN = [
 ];
 
 const { NHOM_ZH, MUC_ZH } = require('./nguPhapKhoZh');
+const { NHOM_JA, MUC_JA } = require('./nguPhapKhoJa');
+const { NHOM_KO, MUC_KO } = require('./nguPhapKhoKo');
 
 /** Hai kho gộp lại; mỗi mục và mỗi nhóm mang `lang` để lọc theo ngôn ngữ đang học. */
-const NHOM = [...NHOM_EN.map((n) => ({ ...n, lang: 'en' })), ...NHOM_ZH.map((n) => ({ ...n, lang: 'zh' }))];
-const MUC = [...MUC_EN.map((m) => ({ ...m, lang: 'en' })), ...MUC_ZH.map((m) => ({ ...m, lang: 'zh' }))];
+// Mỗi ngôn ngữ một kho lõi viết tay; thêm ngôn ngữ: thêm file kho và một dòng ở đây.
+const KHO = { en: [NHOM_EN, MUC_EN], zh: [NHOM_ZH, MUC_ZH], ja: [NHOM_JA, MUC_JA], ko: [NHOM_KO, MUC_KO] };
+const NHOM = Object.entries(KHO).flatMap(([lang, [nhom]]) => nhom.map((n) => ({ ...n, lang })));
+const MUC = Object.entries(KHO).flatMap(([lang, [, muc]]) => muc.map((m) => ({ ...m, lang })));
 const THEO_ID = new Map(MUC.map((m) => [m.id, m]));
 
 /** Ngôn ngữ hợp lệ, mặc định tiếng Anh (thuần). */
-const chuanLang = (lang) => (chuanMa(lang));
+/**
+ * Ngôn ngữ có Công thức ngữ pháp (cờ `coNguPhap` trong sổ ngôn ngữ) — độc lập với `hoatDong`:
+ * tra ngữ pháp chạy được cả với ngôn ngữ chưa mở cho phần học (Nhật, Hàn). Mã lạ → mặc định.
+ */
+const LANG_NGU_PHAP = MA_NGON_NGU.filter((m) => layNgonNgu(m).coNguPhap);
+const chuanLang = (lang) => (LANG_NGU_PHAP.includes(lang) ? lang : MAC_DINH);
 
-module.exports = { NHOM, MUC, THEO_ID, chuanLang };
+module.exports = { NHOM, MUC, THEO_ID, chuanLang, LANG_NGU_PHAP, KHO };

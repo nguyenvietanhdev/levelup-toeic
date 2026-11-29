@@ -6,11 +6,10 @@ import { NguPhapAPI } from '@api/nguPhap.js';
 import { getVocabLang } from '@api/vocabulary.js';
 import LuyenNguPhap from './LuyenNguPhap.jsx';
 import LichSuNguPhap from './LichSuNguPhap.jsx';
-import { bcp47, nhanDienChuViet, NGON_NGU_HOAT_DONG } from '@lib/ngonNgu.js';
+import { bcp47, nhanDienChuViet, MA_NGON_NGU, layNgonNgu, ngonNguHoc, tenVietGiuaCau } from '@lib/ngonNgu.js';
 
 const CHO_GO_MS = 250;
 const KHOA_LANG = 'levelup.nguPhap.lang';
-const RE_HAN = /[\u4e00-\u9fff]/;
 
 /** Giọng đọc theo ngôn ngữ của câu: câu có chữ Hán đọc giọng Trung. */
 const phat = (text) => {
@@ -26,15 +25,26 @@ const phat = (text) => {
 function langBanDau() {
     try {
         const daChon = localStorage.getItem(KHOA_LANG);
-        if (NGON_NGU_HOAT_DONG.includes(daChon)) return daChon;
+        if (LANG_NGU_PHAP.includes(daChon)) return daChon;
     } catch { /* không đọc được thì theo từ vựng */ }
-    return getVocabLang() === 'en' ? 'en' : 'zh';
+    const dangHoc = ngonNguHoc(getVocabLang());
+    return LANG_NGU_PHAP.includes(dangHoc) ? dangHoc : 'en';
 }
 
-const NGON_NGU = {
-    en: { ten: 'Tiếng Anh', goiY: 'Tìm: hien tai don, bị động, used to…', khongPhai: 'tiếng Anh' },
-    zh: { ten: 'Tiếng Trung', goiY: 'Tìm: 了, ba, so sánh, lượng từ…', khongPhai: 'tiếng Trung' },
+/** Ngôn ngữ có Công thức ngữ pháp: cờ `coNguPhap` trong sổ ngôn ngữ (độc lập với việc mở cho phần học). */
+const LANG_NGU_PHAP = MA_NGON_NGU.filter((m) => layNgonNgu(m).coNguPhap);
+/** Gợi ý ô tìm theo ngôn ngữ (ví dụ chủ điểm có trong kho lõi). */
+const GOI_Y = {
+    en: 'Tìm: hien tai don, bị động, used to…',
+    zh: 'Tìm: 了, ba, so sánh, lượng từ…',
+    ja: 'Tìm: は và が, ください, thể て, たい…',
+    ko: 'Tìm: 은/는, 고 싶어요, quá khứ, 주세요…',
 };
+const NGON_NGU = Object.fromEntries(LANG_NGU_PHAP.map((ma) => [ma, {
+    ten: layNgonNgu(ma).tenViet,
+    goiY: GOI_Y[ma] || 'Tìm chủ điểm ngữ pháp…',
+    khongPhai: tenVietGiuaCau(ma),
+}]));
 
 /** Một câu ví dụ, bấm loa để nghe. Câu tiếng Trung có thêm dòng pinyin. */
 function ViDu({ v }) {
@@ -160,8 +170,9 @@ export default function NguPhapTra({ active, dich = null }) {
     useEffect(() => {
         if (!dich?.lan) return;
         // Mục trong kho tiếng Trung có id `zh-…`; mở tới một mục hay một nhóm thì chuyển đúng ngôn ngữ của nó.
-        if (NGON_NGU_HOAT_DONG.includes(dich.lang)) setLang(dich.lang);
-        else if (dich.id) setLang(dich.id.startsWith('zh-') ? 'zh' : 'en');
+        const theoId = /^([a-z]{2})-/.exec(String(dich.id || ''))?.[1];
+        if (LANG_NGU_PHAP.includes(dich.lang)) setLang(dich.lang);
+        else if (dich.id) setLang(LANG_NGU_PHAP.includes(theoId) ? theoId : 'en');
         setQ(dich.q || '');
         setNhomChon(dich.nhom || '');
         setMo(dich.id || '');
@@ -224,7 +235,8 @@ export default function NguPhapTra({ active, dich = null }) {
     const conLuot = data?.conLuot ?? 0;
     const cauTra = q.trim();
     // Chủ điểm tiếng Trung có thể chỉ là một chữ Hán (了, 把).
-    const duDaiDeHoi = cauTra.length >= 2 || RE_HAN.test(cauTra);
+    // Một chữ Hán / kana / Hangul đã là một chủ điểm (了, は, 는).
+    const duDaiDeHoi = cauTra.length >= 2 || !!nhanDienChuViet(cauTra);
 
     /** Đưa một mục lên đầu danh sách và mở nó. */
     const moMuc = (m, luot) => {

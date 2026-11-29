@@ -23,11 +23,10 @@ const { NHOM, MUC, THEO_ID, chuanLang } = require('./nguPhapKho');
 const { parseJson } = require('./essayGrader');
 const { homNayVN } = require('./loTrinh');
 const logger = require('../utils/logger');
-const { chuanMa, MAC_DINH, MA_NGON_NGU, nhanhNoiDung } = require('../config/ngonNgu');
+const { MAC_DINH, MA_NGON_NGU, coChuViet, nhanDienChuViet } = require('../config/ngonNgu');
 // Nhánh nội dung theo ngôn ngữ (sổ ngôn ngữ): ngôn ngữ chưa viết nhánh → báo thiếu, không rơi về tiếng Anh.
 // ja/ko không tới được: routes/nguPhap chặn ngôn ngữ chưa có thư viện.
-const nhanhViDu = nhanhNoiDung('Ngữ pháp: kiểm định ví dụ', ['en', 'zh', 'ja', 'ko']);
-const nhanhMoTa = nhanhNoiDung('Ngữ pháp: prompt soạn chủ điểm', ['en', 'zh', 'ja', 'ko']);
+
 
 // Nạp trễ như các bộ chấm khác: nạp module không được khởi tạo client AI.
 function chatCompletion(...args) {
@@ -43,16 +42,15 @@ const TOI_DA_MUC_DOI_CHIEU = 150;
 const NHOM_AI = { key: 'ai', ten: 'Do AI thêm' };
 const RE_VIET = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
 const RE_OBJECT_ID = /^[a-f0-9]{24}$/i;
-const RE_HAN = /[\u4e00-\u9fff]/;
 
 /**
  * Điều kiện ngôn ngữ cho bản ghi thư viện (thuần). Bản ghi trước khi có tiếng Trung không lưu
  * `lang` và đều là tiếng Anh.
  */
 // Thư viện ngữ pháp chỉ có bản ghi mặc định (lang hoặc không có lang) và theo từng mã.
-const theoNgonNgu = (lang) => (chuanMa(lang) === MAC_DINH ? { lang: { $in: [MAC_DINH, null] } } : { lang: chuanMa(lang) });
+const theoNgonNgu = (lang) => (chuanLang(lang) === MAC_DINH ? { lang: { $in: [MAC_DINH, null] } } : { lang: chuanLang(lang) });
 /** Khoá câu tra: tiếng Trung có tiền tố riêng để "bi dong" của hai ngôn ngữ không đè nhau. */
-const khoaHoi = (lang, khoaTra) => (chuanMa(lang) === MAC_DINH ? `hoi:${khoaTra}` : `hoi:${chuanMa(lang)}:${khoaTra}`);
+const khoaHoi = (lang, khoaTra) => (chuanLang(lang) === MAC_DINH ? `hoi:${khoaTra}` : `hoi:${chuanLang(lang)}:${khoaTra}`);
 const RE_TIEN_TO = new RegExp(`^hoi:(?:(?:${MA_NGON_NGU.join('|')}):)?`);
 const boTienTo = (khoa) => String(khoa || '').replace(RE_TIEN_TO, '');
 
@@ -62,6 +60,8 @@ function boDau(s) {
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
         .replace(/[đĐ]/g, 'd')
+        // Ghép lại sau khi bỏ dấu tiếng Việt: NFD tách cả chữ Hangul (는 → ᄂ ᅳ ᆫ) và kana có dấu (が).
+        .normalize('NFC')
         .toLowerCase()
         .replace(/\s+/g, ' ')
         .trim();
@@ -96,10 +96,13 @@ const cat = (s, n) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
  * Trung thì phải có chữ Hán, và giữ `py` (pinyin). Sai thì bỏ: không phát âm được, dạy sai.
  */
 function chuanHoaViDu(ds, lang = 'en') {
-    const zh = nhanhViDu(lang) === 'zh';
+    // Ngoại ngữ khác tiếng Anh (Trung, Nhật, Hàn): câu phải viết bằng hệ chữ của nó (sổ ngôn ngữ) và
+    // giữ `py` — phiên âm (pinyin / cách đọc hiragana / romaja).
+    const L = chuanLang(lang);
+    const ngoai = L !== MAC_DINH;
     return (Array.isArray(ds) ? ds : [])
-        .map((v) => ({ en: cat(v?.en, 200), vi: cat(v?.vi, 200), ...(zh ? { py: cat(v?.py, 240) } : {}) }))
-        .filter((v) => v.en && v.vi && !RE_VIET.test(v.en) && (!zh || RE_HAN.test(v.en)));
+        .map((v) => ({ en: cat(v?.en, 200), vi: cat(v?.vi, 200), ...(ngoai ? { py: cat(v?.py, 240) } : {}) }))
+        .filter((v) => v.en && v.vi && !RE_VIET.test(v.en) && (!ngoai || coChuViet(v.en, L)));
 }
 
 /** Kiểm định nội dung AI trước khi lưu. Sai định dạng thì null (thuần). */
@@ -228,14 +231,26 @@ async function danhSachDoiChieu(lang = 'en') {
 
 /** Nhận diện chủ điểm đã có; chưa có thì soạn nháp. Gộp một lần gọi để chỉ tốn một lượt. */
 /** Phần prompt khác nhau giữa hai ngôn ngữ (thuần). */
+const MO_TA_NGON_NGU = {
+    zh: {
+        ten: 'Mandarin Chinese',
+        congThuc: 'e.g. 主语 + 把 + 宾语 + 动词 + 其他, using Chinese characters for grammar words',
+        viDu: '{"en":"<natural, correct sentence in simplified Chinese characters>","py":"<pinyin with tone marks>","vi":"<Vietnamese translation>"}',
+    },
+    ja: {
+        ten: 'Japanese',
+        congThuc: 'e.g. V-て + ください, using Japanese for grammar words (N = noun, V = verb, A = adjective)',
+        viDu: '{"en":"<natural, correct Japanese sentence with kanji and kana>","py":"<the whole sentence in hiragana>","vi":"<Vietnamese translation>"}',
+    },
+    ko: {
+        ten: 'Korean',
+        congThuc: 'e.g. V-고 싶어요, using Korean for grammar words (N = noun, V = verb, A = adjective)',
+        viDu: '{"en":"<natural, correct Korean sentence in Hangul>","py":"<Revised Romanization of how it is pronounced>","vi":"<Vietnamese translation>"}',
+    },
+};
 function moTaNgonNgu(lang) {
-    if (nhanhMoTa(lang) === 'zh') {
-        return {
-            ten: 'Mandarin Chinese',
-            congThuc: 'e.g. 主语 + 把 + 宾语 + 动词 + 其他, using Chinese characters for grammar words',
-            viDu: '{"en":"<natural, correct sentence in simplified Chinese characters>","py":"<pinyin with tone marks>","vi":"<Vietnamese translation>"}',
-        };
-    }
+    const nn = MO_TA_NGON_NGU[chuanLang(lang)];
+    if (nn) return nn;
     return {
         ten: 'English',
         congThuc: 'e.g. S + have/has + V3',
@@ -296,8 +311,8 @@ const thuTuNhap = (d) => ({ id: String(d._id), nguon: 'ai', nhom: NHOM_AI.key, l
 async function hoi(userId, q, now = new Date(), lang = 'en') {
     const chuDe = cat(q, 80);
     const khoaTra = boDau(chuDe);
-    // Chủ điểm tiếng Trung có thể chỉ là một chữ Hán (了, 把), nên một ký tự Hán là đủ.
-    if (khoaTra.length < 2 && !RE_HAN.test(khoaTra)) return { loi: 'Hãy gõ chủ điểm ngữ pháp cần tra.', ma: 400 };
+    // Chủ điểm Trung/Nhật/Hàn có thể chỉ là một chữ (了, は, 는), nên một ký tự Hán/kana/Hangul là đủ.
+    if (khoaTra.length < 2 && !nhanDienChuViet(khoaTra)) return { loi: 'Hãy gõ chủ điểm ngữ pháp cần tra.', ma: 400 };
     const khoa = khoaHoi(lang, khoaTra);
     const xong = async (o) => ({ ...o, conLuot: await conLuot(userId, now) });
 

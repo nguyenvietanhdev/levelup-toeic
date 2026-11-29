@@ -114,7 +114,7 @@ describe('luyện từng công thức', () => {
         expect(api).toMatch(/\/ngu-phap\/buoi\/\$\{encodeURIComponent\(buoiId\)\}\/cau\/\$\{i\}/);
     });
     test('đủ ba dạng câu; câu sửa điền sẵn câu sai; làm sai xem lại được công thức', () => {
-        expect(luyen).toMatch(/chon: 'Chọn đáp án đúng', sua: 'Sửa câu sai', dich: zh \? 'Dịch sang tiếng Trung' : 'Dịch sang tiếng Anh'/);
+        expect(luyen).toMatch(/chon: 'Chọn đáp án đúng', sua: 'Sửa câu sai', dich: `Dịch sang \$\{tenVietGiuaCau\(lang\)\}`/); // tên ngôn ngữ theo sổ (Anh, Trung, Nhật, Hàn)
         expect(luyen).toMatch(/setNhap\(cau\.loai === 'sua' \? cau\.sai : ''\)/);
         // Kiểm tra tổng hợp không có một công thức để xem, nên nút chỉ hiện khi có nội dung công thức.
         expect(luyen).toMatch(/!ketQua\.dung && children && \(/);

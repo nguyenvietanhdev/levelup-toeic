@@ -9,15 +9,16 @@ const { protect } = require('../middleware/auth');
 const { tim, hoi, themVaoThuVien, themViDu } = require('../services/nguPhap');
 const { moLuot, traLoi, ganTienDo, moTongHop, thongKeNganHang, moRongNganHang, lichSu } = require('../services/nguPhapLuyen');
 const { baoSaiCau, baoSaiMuc } = require('../services/nguPhapBaoSai');
-const { chuanMa, bangNgonNgu, tenVietGiuaCau } = require('../config/ngonNgu');
+const { tenVietGiuaCau } = require('../config/ngonNgu');
+const { chuanLang, LANG_NGU_PHAP } = require('../services/nguPhapKho');
 
 router.use(protect);
 
-/** Thư viện ngữ pháp viết tay theo ngôn ngữ; Nhật/Hàn đang soạn (đợt sau). */
-const coThuVien = bangNgonNgu('Ngữ pháp: thư viện công thức', { en: true, zh: true, ja: false, ko: false });
+/** Ngôn ngữ có Công thức ngữ pháp: cờ `coNguPhap` trong sổ ngôn ngữ (Anh, Trung, Nhật, Hàn). */
 router.use((req, res, next) => {
-    const lang = chuanMa(req.query?.lang ?? req.body?.lang);
-    if (coThuVien(lang)) return next();
+    const ma = req.query?.lang ?? req.body?.lang;
+    const lang = chuanLang(ma);
+    if (!ma || LANG_NGU_PHAP.includes(lang)) return next();
     return res.status(400).json({ success: false, message: `Công thức ngữ pháp ${tenVietGiuaCau(lang)} đang được soạn — sắp có.` });
 });
 
@@ -48,7 +49,7 @@ router.post('/nhap/:id/them', async (req, res, next) => {
     } catch (err) { next(err); }
 });
 
-const langCua = (v) => (chuanMa(v));
+const langCua = (v) => chuanLang(v);
 
 /** Ngân hàng câu của kiểm tra tổng hợp: bao nhiêu câu, phủ bao nhiêu chủ điểm. Không gọi AI. */
 router.get('/tong-hop', async (req, res, next) => {

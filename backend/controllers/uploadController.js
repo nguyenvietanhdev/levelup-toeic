@@ -15,7 +15,7 @@ const { levelSumStage, LEVEL_STATS_PROJECT } = require('../utils/levelStats');
 const { normalizeWordType } = require('../utils/wordType');
 const activityLogger = require('../utils/activityLogger');
 
-const { chuanMa, nhanDienChuViet, NGON_NGU_HOAT_DONG, vocabLangHopLe } = require('../config/ngonNgu');
+const { chuanMa, nhanDienChuViet, NGON_NGU_HOAT_DONG, vocabLangHopLe, MA_NGON_NGU } = require('../config/ngonNgu');
 // Private uploads: user picks retention at upload time.
 const ALLOWED_RETENTION_DAYS = [3, 7, 14, 30];
 const DEFAULT_RETENTION_DAYS = 30;
@@ -53,9 +53,12 @@ const resolveLang = (lang, word) => {
     // toàn chữ Hán nên `hasHan` sẽ ép nó thành 'zh' và bộ đó mất nhãn riêng —
     // lẫn vào danh sách của kho tiếng Trung.
     if (lang === 'bi') return 'bi';
-    // Chữ viết nói lên ngôn ngữ (sổ ngôn ngữ): kana → Nhật, Hangul → Hàn — khi ngôn ngữ đó đã mở.
+    // Chữ viết nói lên ngôn ngữ (sổ ngôn ngữ): kana → Nhật, Hangul → Hàn — chắc chắn, nên nhận cả khi
+    // ngôn ngữ đó chưa mở cho phần học (mẫu câu từ Công thức ngữ pháp, Tra cứu phát âm…).
     const theoChu = nhanDienChuViet(word);
-    if (theoChu && theoChu !== 'zh' && NGON_NGU_HOAT_DONG.includes(theoChu)) return theoChu;
+    if (theoChu && theoChu !== 'zh' && MA_NGON_NGU.includes(theoChu)) return theoChu;
+    // Từ toàn Kanji mà client nói là tiếng Nhật (vd 勉強): tin client — chữ Hán cũng là chữ Nhật.
+    if (lang === 'ja' && hasHan(word)) return 'ja';
     if (hasHan(word)) return 'zh';
     return chuanMa(lang); // sổ ngôn ngữ: mã chưa mở / lạ → mặc định, như trước
 };

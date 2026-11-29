@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { NguPhapAPI } from '@api/nguPhap.js';
 import NutMauCau, { phatCau } from './NutMauCau.jsx';
+import { MA_NGON_NGU, layNgonNgu, tenVietGiuaCau } from '@lib/ngonNgu.js';
 
-const tenDang = (zh) => ({ chon: 'Chọn đáp án đúng', sua: 'Sửa câu sai', dich: zh ? 'Dịch sang tiếng Trung' : 'Dịch sang tiếng Anh' });
+const tenDang = (lang) => ({ chon: 'Chọn đáp án đúng', sua: 'Sửa câu sai', dich: `Dịch sang ${tenVietGiuaCau(lang)}` });
 
 /**
  * Luyện một công thức, 5 câu từ nhận ra đến tự dùng được: chọn → sửa → dịch. Đáp án chỉ về sau
@@ -26,10 +27,11 @@ export default function LuyenNguPhap({ muc, onThoat, onXong, onLuyenMuc, childre
     const [baoSai, setBaoSai] = useState(''); // '' | 'dang' | 'xong' | câu báo lỗi
     const [moRong, setMoRong] = useState(''); // '' | 'dang' | thông báo
     const oNhap = useRef(null);
-    const zh = muc.lang === 'zh';
-    const lang = zh ? 'zh' : 'en';
+    // Ngôn ngữ của chủ điểm (Anh, Trung, Nhật, Hàn — có Công thức ngữ pháp trong sổ).
+    const lang = MA_NGON_NGU.includes(muc.lang) && layNgonNgu(muc.lang).coNguPhap ? muc.lang : 'en';
+    const zh = lang === 'zh';
     const tongHop = !!muc.tongHop;
-    const TEN_DANG = tenDang(zh);
+    const TEN_DANG = tenDang(lang);
 
     useEffect(() => {
         let huy = false;
@@ -174,7 +176,7 @@ export default function LuyenNguPhap({ muc, onThoat, onXong, onLuyenMuc, childre
                                     autoComplete="off"
                                     spellCheck={false}
                                     aria-label={TEN_DANG[cau.loai]}
-                                    placeholder={zh ? 'Gõ câu tiếng Trung (chữ Hán)…' : 'Gõ câu tiếng Anh…'}
+                                    placeholder={zh ? 'Gõ câu tiếng Trung (chữ Hán)…' : `Gõ câu ${tenVietGiuaCau(lang)}…`}
                                     onChange={(e) => setNhap(e.target.value)}
                                 />
                                 <button type="submit" className="btn btn-primary" disabled={dang || !nhap.trim()}>{dang ? '…' : 'Kiểm tra'}</button>

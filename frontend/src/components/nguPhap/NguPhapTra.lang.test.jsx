@@ -105,3 +105,24 @@ describe('kiểm tra tổng hợp trên màn chính', () => {
         expect(api.lichSu).toHaveBeenCalledWith('zh', { truoc: '', chiSai: false });
     });
 });
+
+describe('tiếng Nhật / Hàn', () => {
+    const MUC_JA = {
+        id: 'ja-te-kudasai', nhom: 'ja-dong-tu', lang: 'ja', ten: 'Thể て + ください',
+        congThuc: [{ nhan: 'Nhờ', ct: 'V-て ください' }], dung: ['Nhờ lịch sự.'],
+        vd: [{ en: 'ちょっと待ってください。', py: 'ちょっとまってください。', vi: 'Xin đợi một chút.' }],
+    };
+    test('có nút Tiếng Nhật và Tiếng Hàn; chọn Nhật thì tra theo ja, ví dụ có cách đọc, đọc giọng Nhật', async () => {
+        api.tim.mockImplementation(async (q, lang) => (lang === 'ja'
+            ? { lang: 'ja', nhom: [{ key: 'ja-dong-tu', ten: 'Thể động từ' }], muc: [MUC_JA], conLuot: 10 }
+            : traVe(lang)));
+        render(<NguPhapTra active />);
+        expect(await screen.findByRole('button', { name: 'Tiếng Hàn' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Tiếng Nhật' }));
+        await waitFor(() => expect(api.tim).toHaveBeenCalledWith('', 'ja'));
+        fireEvent.click(await screen.findByRole('button', { name: /Thể て \+ ください/ }));
+        expect(screen.getByText('ちょっとまってください。')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Nghe: ちょっと待ってください。' }));
+        expect(loa.speakWord).toHaveBeenCalledWith('ちょっと待ってください。', 'ja-JP');
+    });
+});

@@ -41,7 +41,8 @@
           "medium": "B1-B2",
           "hard": "C1-C2"
         }
-      }
+      },
+      "coNguPhap": true
     },
     {
       "ma": "zh",
@@ -109,7 +110,8 @@
           "medium": "HSK3-4",
           "hard": "HSK5-9"
         }
-      }
+      },
+      "coNguPhap": true
     },
     {
       "ma": "ja",
@@ -175,7 +177,8 @@
           "medium": "N3",
           "hard": "N2-N1"
         }
-      }
+      },
+      "coNguPhap": true
     },
     {
       "ma": "ko",
@@ -235,7 +238,8 @@
           "medium": "Trung cấp",
           "hard": "Cao cấp"
         }
-      }
+      },
+      "coNguPhap": true
     }
   ],
   "mauChuViet": {

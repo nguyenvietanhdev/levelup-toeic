@@ -23,13 +23,13 @@ const AiRole = require('../models/AiRole');
 const DangGoiY = require('../models/DangGoiY');
 const TongKetTuan = require('../models/TongKetTuan');
 const User = require('../models/User');
-const { MUC, THEO_ID, chuanLang } = require('./nguPhapKho');
+const { MUC, THEO_ID, chuanLang, LANG_NGU_PHAP } = require('./nguPhapKho');
 const { boDau, chuTimKiem, boTienTo, theoNgonNgu, khoaHoi, chuanHoaMucAI, chuanHoaViDu } = require('./nguPhap');
 const { anMuc } = require('./nguPhapQuanTri');
 const { dungNgonNgu, soSanh } = require('./nguPhapLuyen');
 const { kiemCauMoi, MO_TA_LOI } = require('./onLoi');
 const { chuanHoaVaiText, chuanHoaTieuDe, chuanHoaKhoa, hashVai } = require('./aiRoles');
-const { chuanMa, NGON_NGU_HOAT_DONG, MAC_DINH, layNgonNgu } = require('../config/ngonNgu');
+const { chuanMa, MAC_DINH, layNgonNgu } = require('../config/ngonNgu');
 
 const MOI_TRANG = 30;
 const RE_OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -42,7 +42,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const reTim = (q) => (q ? new RegExp(escapeRe(String(q).slice(0, 80)), 'i') : null);
 const soTrang = (n) => Math.max(1, Math.floor(Number(n) || 1));
 const ngay = (d) => (d ? new Date(d).toISOString() : '');
-const langCua = (v) => (chuanMa(v));
+const langCua = (v) => chuanLang(v); // Công thức ngữ pháp: mọi ngôn ngữ có cờ coNguPhap
 
 /** Cắt trang một danh sách đã có trong bộ nhớ (thuần). */
 function catTrang(ds, trang) {
@@ -597,7 +597,7 @@ async function lam(key, viec, ...args) {
     if (viec === 'truong') return { truong: await l.truong() };
     if (viec === 'ds') {
         const [opts] = args;
-        return l.ds({ q: cat(opts?.q, 80), lang: NGON_NGU_HOAT_DONG.includes(opts?.lang) ? opts.lang : '', trang: opts?.trang, mucId: opts?.mucId });
+        return l.ds({ q: cat(opts?.q, 80), lang: LANG_NGU_PHAP.includes(opts?.lang) ? opts.lang : '', trang: opts?.trang, mucId: opts?.mucId });
     }
     if (viec === 'tao' && !(l.themDuoc && l.tao)) return loi('Loại này không thêm tay được.', 405);
     if (viec === 'capNhat' && !(l.suaDuoc && l.capNhat)) return loi('Loại này không sửa được.', 405);
