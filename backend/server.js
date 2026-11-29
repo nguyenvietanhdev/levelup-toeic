@@ -305,6 +305,7 @@ app.use('/api/bai-nhap', require('./routes/baiNhap')); // Bài làm dở Viết/
 app.use('/api/ho-so-nang-luc', require('./routes/hoSoNangLuc')); // Hồ sơ năng lực: gộp trình độ, kỹ năng, TOEIC, đã thuộc
 app.use('/api/ngu-phap', require('./routes/nguPhap')); // Công thức ngữ pháp: kho lõi + AI mở rộng
 app.use('/api/phat-am', require('./routes/phatAm')); // Tra cứu phát âm: phiên âm chuẩn, đọc kiểu Việt, nối âm
+app.use('/api/phan-tich-cau', require('./routes/phanTichCau')); // Phân tích ngữ pháp kèm nghĩa (dòng đầu thanh tìm kiếm)
 app.use('/api/dich-may', require('./routes/dichMay')); // Dịch máy dự phòng qua server: Google từ IP server, rồi AI
 app.use('/api/ho-so-hoc', require('./routes/hoSoHoc')); // Mục tiêu, trình độ theo kỹ năng, test đầu vào
 app.use('/api/phan-xa', require('./routes/phanXa')); // Phản xạ câu: nhìn câu Việt, nói/gõ câu Anh

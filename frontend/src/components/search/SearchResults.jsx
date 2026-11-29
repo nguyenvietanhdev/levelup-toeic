@@ -5,6 +5,7 @@ import { GameLogic } from '@game/gameLogic.js';
 import { TopicSelector } from '@components/vocab/topic/topicSelector.js';
 import { VocabularyAPI } from '@api/vocabulary.js';
 import { FavoritesAPI } from '@api/favorites.js';
+import BangPhanTich from './BangPhanTich.jsx';
 
 function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => (
@@ -17,6 +18,8 @@ export default function SearchResults() {
     const [query, setQuery] = useState('');
     const [visible, setVisible] = useState(false);
     const [favorites, setFavorites] = useState(new Set());
+    // Câu đang mở bảng "Phân tích ngữ pháp kèm nghĩa" (null = đóng).
+    const [phanTich, setPhanTich] = useState(null);
     const ref = useRef(null);
 
     useEffect(() => {
@@ -27,12 +30,11 @@ export default function SearchResults() {
             const q = e.target.value.trim();
             setQuery(q);
             if (!q) { setVisible(false); setResults([]); return; }
+            // Hiện NGAY: dòng "Phân tích ngữ pháp kèm nghĩa" luôn có, không chờ kết quả từ vựng.
+            setVisible(true);
 
-            const res = await VocabularyAPI.search(q, 20);
-            if (res.success) {
-                setResults(res.data || []);
-                setVisible(true);
-            }
+            const res = await VocabularyAPI.search(q, 20).catch(() => null);
+            setResults(res?.success ? (res.data || []) : []);
         }, 300);
 
         input.addEventListener('input', handleInput);
@@ -78,9 +80,16 @@ export default function SearchResults() {
         }
     }, [favorites]);
 
-    if (!visible || results.length === 0) {
-        return <div id="search-results" className="search-results"></div>;
+    const bangPhanTich = phanTich && <BangPhanTich text={phanTich} onDong={() => setPhanTich(null)} />;
+
+    if (!visible || !query) {
+        return <><div id="search-results" className="search-results"></div>{bangPhanTich}</>;
     }
+
+    const moPhanTich = () => {
+        setVisible(false);
+        setPhanTich(query);
+    };
 
     const highlight = (text, q) => {
         if (!q || !text) return text;
@@ -148,12 +157,23 @@ export default function SearchResults() {
 
     return (
         <div id="search-results" className="search-results active" ref={ref}>
-            <div className="search-results-header">
-                <span className="search-topic-badge">
-                    <i className="fas fa-book"></i> {topicName}
+            {/* Gợi ý ĐẦU TIÊN, luôn có khi đang gõ: phân tích ngữ pháp + nghĩa của chính nội dung đã gõ. */}
+            <button type="button" className="search-result-item search-phan-tich" onClick={moPhanTich}>
+                <i className="fas fa-diagram-project"></i>
+                <span>
+                    <strong>Phân tích ngữ pháp kèm nghĩa</strong>
+                    <small>«{query}»</small>
                 </span>
-                <span className="search-count">{results.length} kết quả</span>
-            </div>
+            </button>
+
+            {results.length > 0 && (
+                <div className="search-results-header">
+                    <span className="search-topic-badge">
+                        <i className="fas fa-book"></i> {topicName}
+                    </span>
+                    <span className="search-count">{results.length} kết quả</span>
+                </div>
+            )}
 
             {results.map((word, i) => {
                 const isFav = favorites.has(word.en?.toLowerCase());
@@ -188,6 +208,7 @@ export default function SearchResults() {
                     </div>
                 );
             })}
+            {bangPhanTich}
         </div>
     );
 }
