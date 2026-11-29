@@ -140,17 +140,19 @@ const QUY_TAC = {
 };
 
 const { KHUNG_ZH, QUY_TAC_ZH } = require('./phanXaKhoZh');
+const { KHUNG_JA, QUY_TAC_JA } = require('./phanXaKhoJa');
+const { KHUNG_KO, QUY_TAC_KO } = require('./phanXaKhoKo');
 
 /**
  * `KHUNG` vẫn chỉ là bốn khung tiếng Anh: hồ sơ người học, bài test đầu vào và lộ trình
  * Giao tiếp được dựng trên chúng. `khungCua(lang)` cho đúng bộ khung của ngôn ngữ đang học.
  */
-const khungCua = bangNgonNgu('Phản xạ câu: các khung câu', { en: KHUNG, zh: KHUNG_ZH, ja: [], ko: [] }); // Nhật/Hàn: đợt sau
-const QUY_TAC_TAT_CA = { ...QUY_TAC, ...QUY_TAC_ZH };
+const khungCua = bangNgonNgu('Phản xạ câu: các khung câu', { en: KHUNG, zh: KHUNG_ZH, ja: KHUNG_JA, ko: KHUNG_KO });
+const QUY_TAC_TAT_CA = { ...QUY_TAC, ...QUY_TAC_ZH, ...QUY_TAC_JA, ...QUY_TAC_KO };
 
 const phang = (ds, lang) => ds.flatMap((k) => k.cau.map((c) => ({ ...c, khung: k.key, tenKhung: k.ten, lang })));
-/** Mọi câu của cả hai ngôn ngữ; mỗi câu mang `lang`. */
-const TAT_CA = [...phang(KHUNG, 'en'), ...phang(KHUNG_ZH, 'zh')];
+/** Mọi câu của mọi ngôn ngữ; mỗi câu mang `lang`. */
+const TAT_CA = [...phang(KHUNG, 'en'), ...phang(KHUNG_ZH, 'zh'), ...phang(KHUNG_JA, 'ja'), ...phang(KHUNG_KO, 'ko')];
 const THEO_ID = new Map(TAT_CA.map((c) => [c.id, c]));
 
-module.exports = { KHUNG, KHUNG_ZH, khungCua, TAT_CA, THEO_ID, QUY_TAC: QUY_TAC_TAT_CA };
+module.exports = { KHUNG, KHUNG_ZH, KHUNG_JA, KHUNG_KO, khungCua, TAT_CA, THEO_ID, QUY_TAC: QUY_TAC_TAT_CA };

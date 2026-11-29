@@ -70,3 +70,10 @@ describe('tiếng Nhật/Hàn đủ bảng nội dung', () => {
         expect(N.thieuNoiDung('en')).toEqual([]);
     });
 });
+
+describe('Phản xạ câu khi bật tiếng Nhật', () => {
+    test('khung câu tiếng Nhật (không phải khung tiếng Anh)', () => {
+        const { khungCua, KHUNG_JA } = require('../services/phanXaKho');
+        expect(khungCua('ja')).toBe(KHUNG_JA);
+    });
+});

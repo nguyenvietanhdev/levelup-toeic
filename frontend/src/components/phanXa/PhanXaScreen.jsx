@@ -9,7 +9,7 @@ import { moNguPhap, NGU_PHAP_THEO_KHUNG } from '@lib/nguPhapLienKet.js';
 import { useGhiAm } from '../conversation/useGhiAm.js';
 import { useHoiKhiThoat } from '../ai/aiExitGuard.js';
 import { getVocabLang } from '@api/vocabulary.js';
-import { bcp47, chuanMa } from '@lib/ngonNgu.js';
+import { bcp47, chuanMa, tenVietGiuaCau } from '@lib/ngonNgu.js';
 
 /** Thanh giờ chỉ để giục, hết giờ KHÔNG tính sai: bắt lỗi phản xạ chứ không phạt người chậm. */
 const GIAY_GOI_Y = 10;
@@ -26,7 +26,7 @@ const phat = (text, lang = 'en') => {
     try { GameLogic.speakWord(text, bcp47(lang)); } catch { /* không đọc được thì thôi */ }
 };
 
-const TEN_NGON_NGU = { en: 'tiếng Anh', zh: 'tiếng Trung' };
+
 
 /** Thẻ quy tắc của một khung: vài ý ngắn và ví dụ sai → đúng. */
 function TheQuyTac({ the }) {
@@ -313,7 +313,7 @@ export default function PhanXaScreen({ active }) {
 
                 {isLoggedIn && pha === 'tong' && tongQuan?.hoTro && (
                     <>
-                        <p className="px-mo-ta">Nhìn câu tiếng Việt và nói ngay câu {TEN_NGON_NGU[lang]}. Mỗi lượt khoảng 3 phút, câu sai sẽ quay lại vào hôm sau.</p>
+                        <p className="px-mo-ta">Nhìn câu tiếng Việt và nói ngay câu {tenVietGiuaCau(lang)}. Mỗi lượt khoảng 3 phút, câu sai sẽ quay lại vào hôm sau.</p>
                         <div className="px-so">
                             <div><strong>{tongQuan.denHan}</strong><span>Đến hạn ôn</span></div>
                             <div><strong>{tongQuan.moi}</strong><span>Câu mới</span></div>

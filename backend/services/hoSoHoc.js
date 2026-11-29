@@ -10,7 +10,7 @@
  */
 const HoSoHocVien = require('../models/HoSoHocVien');
 const UserProfile = require('../models/UserProfile');
-const { KHUNG, KHUNG_ZH } = require('./phanXaKho');
+const { KHUNG, KHUNG_ZH, KHUNG_JA, KHUNG_KO } = require('./phanXaKho');
 const { bangNgonNgu } = require('../config/ngonNgu');
 
 const KHUNG_KEYS = KHUNG.map((k) => k.key);
@@ -31,15 +31,16 @@ const KY_NANG_ZH = [
 ];
 const KHUNG_KEYS_ZH = KHUNG_ZH.map((k) => k.key);
 /**
- * Tiếng Nhật/Hàn: chưa có khung Phản xạ và test đầu vào (đợt sau) — hồ sơ chỉ có Nghe và Nói,
- * ghi từ bài nghe chép lại và hội thoại giọng nói (mã kỹ năng `ja-nghe`, `ko-noi`… theo maKyNang).
+ * Tiếng Nhật/Hàn: các khung Phản xạ câu + Nghe + Nói (mã kỹ năng `ja-nghe`, `ko-noi`… theo
+ * maKyNang). Chưa có test đầu vào (đợt sau) nên chưa có chẩn đoán ban đầu.
  */
-const kyNangCoBan = (ma) => [
+const kyNangCua1 = (ma, khung) => [
+    ...khung.map((k) => ({ key: k.key, ten: k.ten, icon: k.icon })),
     { key: `${ma}-nghe`, ten: 'Nghe hiểu câu', icon: 'fa-headphones' },
     { key: `${ma}-noi`, ten: 'Nói thành câu', icon: 'fa-microphone-lines' },
 ];
-const KY_NANG_JA = kyNangCoBan('ja');
-const KY_NANG_KO = kyNangCoBan('ko');
+const KY_NANG_JA = kyNangCua1('ja', KHUNG_JA);
+const KY_NANG_KO = kyNangCua1('ko', KHUNG_KO);
 const kyNangCua = bangNgonNgu('Hồ sơ học: các kỹ năng', { en: KY_NANG, zh: KY_NANG_ZH, ja: KY_NANG_JA, ko: KY_NANG_KO });
 const TEN_KY_NANG = new Map([...KY_NANG, ...KY_NANG_ZH, ...KY_NANG_JA, ...KY_NANG_KO].map((k) => [k.key, k.ten]));
 
